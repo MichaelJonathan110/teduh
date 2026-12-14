@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Peta — Teduh</title>
+  <meta name="description" content="Cari rute, sisi trotoar, tempat parkir, dan titik temu yang tidak kepanasan, di mana pun di Indonesia.">
+  <meta name="theme-color" content="#0d2b2c">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,500..900&amp;family=Plus+Jakarta+Sans:wght@500..800&amp;display=swap">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/app.css">
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
+  <script src="/js/peta.js" type="module"></script>
+</head>
+<body class="app-body">
+<div class="app" id="app">
+
+  <main class="stage" id="stage">
+    <div id="map" class="map" aria-label="Peta interaktif"></div>
+    <div class="tint" id="tint" aria-hidden="true"></div>
+    <svg class="cast" id="cast" aria-hidden="true"></svg>
+
+    <div class="compass" id="compass" aria-hidden="true" data-cast="round">
+      <svg viewBox="0 0 64 64">
+        <circle class="disc" cx="32" cy="32" r="32"/>
+        <g id="compass-shadow"><path d="M27 32h10v21H27z" fill="var(--shade)" opacity=".45"/></g>
+        <g id="compass-sun"><circle cx="32" cy="11" r="5.500" fill="var(--kuning)" stroke="var(--ink)" stroke-width="1.600"/></g>
+        <rect x="27" y="27" width="10" height="10" rx="1" fill="var(--ink)"/>
+      </svg>
+    </div>
+
+    <div class="legend" id="legend" data-cast>
+      <div class="legend__title">Teduh di trotoar</div>
+      <div class="legend-ramp"></div>
+      <div class="legend__scale"><span>Terik</span><span>Teduh</span></div>
+    </div>
+
+    <section class="dock" aria-label="Waktu simulasi" data-cast>
+      <div class="clock">
+        <output class="clock__time" id="clock-time" for="time">--.--</output>
+        <div class="clock__date">
+          <label class="date-field"><span class="sr-only">Tanggal</span><input type="date" id="date"></label>
+          <button class="btn btn--quiet" id="now-btn" type="button">Sekarang</button>
+        </div>
+      </div>
+      <div class="day">
+        <input type="range" id="time" min="300" max="1140" step="5" value="930" aria-label="Jam simulasi">
+        <svg id="sun-arc" role="img" aria-label="Langit dari pagi sampai petang, tinggi matahari, dan keteduhan rute tiap jam"></svg>
+      </div>
+      <div class="dock__side">
+        <button class="play" id="play" type="button" aria-label="Putar simulasi sepanjang hari" aria-pressed="false">
+          <svg viewBox="0 0 16 16" class="i-play"><path d="M4 2v12l10-6z" fill="currentColor"/></svg>
+          <svg viewBox="0 0 16 16" class="i-pause"><path d="M3.500 2h3.200v12H3.500zM9.300 2h3.200v12H9.300z" fill="currentColor"/></svg>
+        </button>
+        <dl class="readout">
+          <div><dt>Matahari</dt><dd><span id="r-alt">—</span> <span id="r-az"></span></dd></div>
+          <div><dt>Bayangan gedung 10 lantai</dt><dd id="r-len">—</dd></div>
+          <div><dt>Jalan yang teduh</dt><dd id="r-net">—</dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <button type="button" class="explore-here" id="explore-here" data-cast hidden>Petakan keteduhan di sini</button>
+
+    <div class="scan" id="scan" role="status" aria-live="polite" hidden>
+      <div class="scan__body">
+        <span id="scan-title">Memetakan lokasi baru</span>
+        <b id="scan-msg">Menyiapkan…</b>
+        <ol class="scan__steps" id="scan-steps">
+          <li data-k="unduh">Unduh bangunan &amp; jalan</li>
+          <li data-k="nama">Kenali nama tempat</li>
+          <li data-k="olah">Taksir tinggi gedung</li>
+          <li data-k="muat">Hitung bayangan</li>
+        </ol>
+      </div>
+      <span class="scan__time" id="scan-time">0 dtk</span>
+    </div>
+
+    <div class="walk-hud" id="walk-hud" data-cast hidden>
+      <div class="walk-hud__head">
+        <b id="walk-clock">15.30</b>
+        <div class="walk-hud__ctrl">
+          <button type="button" class="btn btn--sm btn--ghost" id="walk-pause" aria-label="Jeda atau lanjut">❚❚</button>
+          <div class="seg seg--sm" role="radiogroup" aria-label="Kecepatan">
+            <label><input type="radio" name="walk-speed" value="0.8"><span>½×</span></label>
+            <label><input type="radio" name="walk-speed" value="1.6" checked><span>1×</span></label>
+            <label><input type="radio" name="walk-speed" value="4"><span>3×</span></label>
+          </div>
+          <button type="button" class="btn btn--sm btn--ghost" id="walk-follow" aria-pressed="true">Ikuti</button>
+          <button type="button" class="btn btn--sm btn--quiet" id="walk-stop" aria-label="Tutup simulasi">✕</button>
+        </div>
+      </div>
+      <div class="walk-hud__rows" id="walk-rows"></div>
+      <p class="walk-hud__verdict" id="walk-verdict" hidden></p>
+    </div>
+
+    <div class="mode-banner" id="mode-banner" data-cast hidden>
+      <span id="mode-text">Klik peta</span>
+      <button type="button" class="btn btn--sm btn--ghost" id="mode-cancel">Batal</button>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  </main>
+
+  <aside class="panel" id="panel" aria-label="Kendali peta" data-cast>
+    <button type="button" class="panel__grip" aria-label="Buka atau ciutkan panel"></button>
+    <nav class="rail" role="tablist" aria-label="Mau apa?">
+      <a class="brand" href="/" aria-label="Teduh, ke beranda">
+        <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M12.500 25h7.500l8 5h-9.500z" fill="#2fa392"/><path d="M4 4h22v6.500h-6V25h-7.500V10.500H4z" fill="#ffc928"/></svg>
+      </a>
+      <button role="tab" id="tab-route" aria-controls="pane-route" aria-selected="true"><svg viewBox="0 0 24 24"><circle cx="13" cy="4" r="1.800"/><path d="M9 21l2.500-6 -2-2.500 1.200-5L14 9.500l1.500 2.500 2.500.8M10.700 7.500L7.500 9.500 7 13M12 15l2.800 2 .7 4"/></svg>Jalan</button>
+      <button role="tab" id="tab-park" aria-controls="pane-park" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.500"/><path d="M9.500 16.500v-9h3.200a2.800 2.800 0 010 5.600H9.500"/></svg>Parkir</button>
+      <button role="tab" id="tab-meet" aria-controls="pane-meet" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M3 5c0 6 3 7 9 7M21 5c0 6-3 7-9 7M12 12v5"/><circle cx="12" cy="19.500" r="2"/><path d="M1.500 6.500L3 4.500l1.500 2M19.500 6.500L21 4.500l1.500 2"/></svg>Temu</button>
+      <button role="tab" id="tab-plant" aria-controls="pane-plant" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M12 21v-9M12 15l-3-2.500M8 14a4.500 4.500 0 01-1.500-8.500 5.500 5.500 0 0111 0A4.500 4.500 0 0116 14zM7 21h10"/></svg>Tanam</button>
+      <div class="rail__sep"></div>
+      <button role="tab" id="tab-tools" aria-controls="pane-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.500"/><path d="M4 15C7 8.500 14 6.500 20 9"/><circle cx="11.500" cy="9.300" r="1.700" fill="currentColor"/></svg>Telaah</button>
+      <button role="tab" id="tab-layers" aria-controls="pane-layers" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5zM3 12.500l9 5 9-5M3 17l9 5 9-5"/></svg>Lapisan</button>
+      <button role="tab" id="tab-reports" aria-controls="pane-reports" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M4 4h16v12h-9l-5 4v-4H4zM12 7v6M9 10h6"/></svg>Warga</button>
+      <a class="rail__foot" href="/metode">Metode</a>
+    </nav>
+
+    <header class="panel__head">
+      <button type="button" class="place" id="place-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="finder">
+        <span class="place__text"><b id="place-name">Memuat…</b><small id="place-city">Indonesia</small></span>
+        <span class="place__go"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.600" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.500 10.500L14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Ganti</span>
+      </button>
+    </header>
+
+    <div class="finder" id="finder" role="dialog" aria-label="Cari tempat di Indonesia" hidden>
+      <label class="finder__field">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.600" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10.500 10.500L14 14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input type="search" placeholder="Alamat, nama tempat, atau kota" autocomplete="off" spellcheck="false" aria-label="Cari tempat">
+      </label>
+      <div class="finder__results" role="listbox"></div>
+      <p class="finder__foot">Tempat yang belum ada dipetakan langsung dari OpenStreetMap, biasanya setengah sampai dua menit.</p>
+    </div>
+
+    <div class="stops" id="stops">
+      <div class="stop__field" id="pick-from"><span class="stop__pin">A</span><input class="stop__value" id="from-value" type="text" aria-label="Alamat titik A" placeholder="Alamat asal"><button type="button" class="stop__map" data-pick="from" aria-label="Tunjuk titik A di peta" title="Tunjuk di peta"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button></div>
+      <div class="stop__field" id="pick-to"><span class="stop__pin stop__pin--b">B</span><input class="stop__value" id="to-value" type="text" aria-label="Alamat titik B" placeholder="Alamat tujuan"><button type="button" class="stop__map" data-pick="to" aria-label="Tunjuk titik B di peta" title="Tunjuk di peta"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button></div>
+      <div class="stops__tools">
+        <button type="button" class="icon-btn" id="swap" aria-label="Tukar A dan B" title="Tukar A dan B"><svg viewBox="0 0 24 24"><path d="M8 4v16M8 20l-4-4M16 20V4M16 4l4 4"/></svg></button>
+        <button type="button" class="icon-btn" id="clear" aria-label="Hapus A dan B" title="Hapus A dan B"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+    </div>
+
+    <div class="panes">
+      <section class="pane" id="pane-route" role="tabpanel" aria-labelledby="tab-route">
+        <div id="route-result" aria-live="polite"></div>
+        <div class="alpha">
+          <div class="alpha__head"><label for="alpha">Seberapa mau memutar demi teduh?</label><output id="alpha-out" for="alpha">Sedang</output></div>
+          <input class="slider" type="range" id="alpha" min="0" max="8" step="1" value="3">
+          <div class="alpha__scale"><span>Yang penting cepat</span><span>Rela memutar</span></div>
+        </div>
+      </section>
+
+      <section class="pane" id="pane-park" role="tabpanel" aria-labelledby="tab-park" hidden>
+        <h2>Parkir tanpa jok panas</h2>
+        <p>Tempat yang teduh saat kamu datang belum tentu teduh saat kamu pulang. Di sini bayangan dihitung selama motormu ditinggal.</p>
+        <div class="ask">
+          <div class="seg" role="radiogroup" aria-label="Lama parkir">
+            <label><input type="radio" name="park-dur" value="60"><span>1 jam</span></label>
+            <label><input type="radio" name="park-dur" value="120" checked><span>2 jam</span></label>
+            <label><input type="radio" name="park-dur" value="240"><span>4 jam</span></label>
+            <label><input type="radio" name="park-dur" value="480"><span>8 jam</span></label>
+          </div>
+          <div class="alamat"><input type="text" id="park-addr" aria-label="Alamat tujuan parkir" placeholder="Alamat yang mau didatangi"></div>
+          <button type="button" class="btn btn--ghost" id="park-pick">Tunjuk di peta</button>
+        </div>
+        <div id="park-out" aria-live="polite"></div>
+      </section>
+
+      <section class="pane" id="pane-meet" role="tabpanel" aria-labelledby="tab-meet" hidden>
+        <h2>Ketemuan, adil panasnya</h2>
+        <p>Dua orang berjalan dari A dan B. Titik temunya bukan tengah-tengah jarak, melainkan tempat yang membuat orang paling kepanasan tetap sesedikit mungkin kena terik.</p>
+        <div id="meet-out" aria-live="polite"></div>
+      </section>
+
+      <section class="pane" id="pane-plant" role="tabpanel" aria-labelledby="tab-plant" hidden>
+        <h2>Kalau bibitnya terbatas</h2>
+        <p>Ditanam di mana supaya rute A ke B paling banyak bertambah teduh? Pohonnya langsung berdiri di peta beserta bayangannya.</p>
+        <div class="ask">
+          <div>
+            <div class="alpha__head"><label for="plant-n">Jumlah pohon</label><output id="plant-n-out" for="plant-n">6</output></div>
+            <input class="slider slider--plain" type="range" id="plant-n" min="1" max="20" value="6">
+          </div>
+          <div class="seg" role="radiogroup" aria-label="Ukuran pohon dewasa">
+            <label><input type="radio" name="plant-size" value="kecil"><span>Kecil</span></label>
+            <label><input type="radio" name="plant-size" value="sedang" checked><span>Sedang</span></label>
+            <label><input type="radio" name="plant-size" value="besar"><span>Besar</span></label>
+          </div>
+          <button type="button" class="btn btn--sun" id="plant-run" disabled>Cari lubang tanam terbaik</button>
+        </div>
+        <div id="plant-out" aria-live="polite"></div>
+      </section>
+
+      <section class="pane" id="pane-tools" role="tabpanel" aria-labelledby="tab-tools" hidden>
+        <article class="tool" id="tool-lens">
+          <h3>Lensa langit</h3>
+          <p>Menengadah dari satu titik: seberapa banyak langit tertutup gedung dan pohon, dan jam berapa matahari menyengat tempat itu.</p>
+          <div class="ask">
+            <div class="alamat"><input type="text" id="lens-addr" aria-label="Alamat untuk lensa langit" placeholder="Alamat atau nama tempat"></div>
+            <button type="button" class="btn btn--ghost" id="lens-pick">Tunjuk di peta</button>
+          </div>
+          <div class="tool__out" id="lens-out"></div>
+        </article>
+        <article class="tool" id="tool-reach">
+          <h3>Jangkauan teduh</h3>
+          <p>Ke mana saja kamu bisa berjalan dari satu titik hampir tanpa terik?</p>
+          <div class="ask">
+            <div class="seg" role="radiogroup" aria-label="Waktu jalan">
+              <label><input type="radio" name="reach-min" value="5"><span>5 menit</span></label>
+              <label><input type="radio" name="reach-min" value="10" checked><span>10 menit</span></label>
+              <label><input type="radio" name="reach-min" value="15"><span>15 menit</span></label>
+            </div>
+            <div class="alamat"><input type="text" id="reach-addr" aria-label="Alamat titik asal" placeholder="Alamat titik asal"></div>
+            <button type="button" class="btn btn--ghost" id="reach-pick">Tunjuk di peta</button>
+          </div>
+          <div class="tool__out" id="reach-out"></div>
+        </article>
+        <article class="tool" id="tool-annual">
+          <h3>Kalender setahun</h3>
+          <p>Matahari tropis bergeser dari utara ke selatan. Lihat keteduhan rute A ke B untuk setiap bulan dan jam.</p>
+          <button type="button" class="btn btn--ghost" id="annual-run" disabled>Hitung setahun</button>
+          <div class="tool__out" id="annual-out"></div>
+        </article>
+      </section>
+
+      <section class="pane" id="pane-layers" role="tabpanel" aria-labelledby="tab-layers" hidden>
+        <h2>Lapisan peta</h2>
+        <ul class="toggles">
+          <li><label class="switch"><input type="checkbox" data-layer="buildings" checked><span></span>Gedung 3D</label></li>
+          <li><label class="switch"><input type="checkbox" data-layer="trees" checked><span></span>Pohon</label></li>
+          <li><label class="switch"><input type="checkbox" data-layer="shadows" checked><span></span>Bayangan di tanah</label></li>
+          <li><label class="switch"><input type="checkbox" data-layer="edges" checked><span></span>Teduh di trotoar</label></li>
+          <li><label class="switch"><input type="checkbox" data-layer="pois" checked><span></span>Air minum, halte, bangku</label></li>
+          <li><label class="switch"><input type="checkbox" data-layer="reports" checked><span></span>Laporan warga</label></li>
+          <li><label class="switch"><input type="checkbox" id="pitch-toggle" checked><span></span>Kamera miring</label></li>
+          <li><label class="switch"><input type="checkbox" id="atmo-toggle" checked><span></span>Cahaya mengikuti matahari</label></li>
+          <li><label class="switch"><input type="checkbox" id="quality-toggle"><span></span>Warnai menurut kualitas data</label></li>
+        </ul>
+        <div class="quality" id="quality"></div>
+      </section>
+
+      <section class="pane" id="pane-reports" role="tabpanel" aria-labelledby="tab-reports" hidden>
+        <h2>Lengkapi petanya</h2>
+        <p>Pohon rindang dan kanopi yang kamu laporkan langsung ikut dihitung dalam bayangan dan rute.</p>
+        <div class="ask">
+          <div class="alamat"><input type="text" id="report-addr" aria-label="Alamat lokasi laporan" placeholder="Alamat pohon atau kanopinya"></div>
+          <button type="button" class="btn btn--ghost" id="report-mode">Tandai di peta</button>
+        </div>
+        <ul class="reports" id="reports"></ul>
+      </section>
+    </div>
+  </aside>
+
+  <div class="loading" id="loading">
+    <span class="loading__word" data-text="teduh" aria-hidden="true">teduh</span>
+    <span id="loading-text" role="status">Memuat data kota…</span>
+    <button type="button" class="btn" id="retry" hidden>Coba lagi</button>
+  </div>
+</div>
+
+<template id="report-form-tpl">
+  <form class="report-form">
+    <fieldset class="kinds">
+      <legend>Apa yang kamu temukan di sini?</legend>
+    </fieldset>
+    <fieldset class="sizes" hidden>
+      <legend>Ukuran tajuk</legend>
+      <label><input type="radio" name="size" value="kecil"> Kecil</label>
+      <label><input type="radio" name="size" value="sedang" checked> Sedang</label>
+      <label><input type="radio" name="size" value="besar"> Besar</label>
+    </fieldset>
+    <label class="note">
+      <span>Catatan (boleh kosong)</span>
+      <textarea name="note" maxlength="280" rows="2" placeholder="Contoh: trembesi besar depan halte"></textarea>
+    </label>
+    <div class="report-form__actions">
+      <button type="submit" class="btn btn--sm btn--sun">Kirim laporan</button>
+      <button type="button" class="btn btn--sm btn--quiet" data-cancel>Batal</button>
+    </div>
+    <p class="report-form__error" role="alert" hidden></p>
+  </form>
+</template>
+</body>
+</html>

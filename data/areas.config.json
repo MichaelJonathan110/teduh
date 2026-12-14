@@ -1,0 +1,39 @@
+[
+  {
+    "id": "jakarta-sudirman",
+    "name": "Sudirman–Thamrin",
+    "city": "Jakarta",
+    "blurb": "Koridor kantor tersibuk di Jakarta. Ribuan pekerja berjalan dari stasiun MRT Dukuh Atas, Setiabudi, dan Bundaran HI setiap siang.",
+    "bbox": [106.8135, -6.2135, 106.8295, -6.1935],
+    "tzOffset": 7,
+    "tzLabel": "WIB",
+    "examples": [
+      { "label": "Bundaran HI → Setiabudi", "from": [106.8225, -6.195], "to": [106.827, -6.208] },
+      { "label": "Dukuh Atas → Karet", "from": [106.8228, -6.201], "to": [106.8205, -6.2105] }
+    ]
+  },
+  {
+    "id": "yogyakarta-malioboro",
+    "name": "Malioboro",
+    "city": "Yogyakarta",
+    "blurb": "Jalan wisata paling ramai di Yogyakarta, dari Stasiun Tugu sampai Titik Nol dan alun-alun utara.",
+    "bbox": [110.3605, -7.806, 110.37, -7.788],
+    "tzOffset": 7,
+    "tzLabel": "WIB",
+    "examples": [
+      { "label": "Stasiun Tugu → Titik Nol", "from": [110.365, -7.7895], "to": [110.365, -7.801] }
+    ]
+  },
+  {
+    "id": "bandung-braga",
+    "name": "Braga–Asia Afrika",
+    "city": "Bandung",
+    "blurb": "Pusat kota lama Bandung: Jalan Braga, Asia Afrika, dan alun-alun, dengan gedung kolonial dan pohon-pohon tua.",
+    "bbox": [107.602, -6.9245, 107.6135, -6.9115],
+    "tzOffset": 7,
+    "tzLabel": "WIB",
+    "examples": [
+      { "label": "Jalan Braga → Alun-alun", "from": [107.609, -6.914], "to": [107.6075, -6.9215] }
+    ]
+  }
+]

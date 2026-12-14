@@ -1,0 +1,54 @@
+{
+  "generatedAt": "2026-12-13T04:34:42.438Z",
+  "method": "leave-one-out",
+  "results": {
+    "bandung-braga": {
+      "n": 33,
+      "imputedShare": 36,
+      "typology": {
+        "mae": 12,
+        "bias": 3.2,
+        "medianRelErrPct": 71,
+        "within30Pct": 18
+      },
+      "spatial": {
+        "mae": 13.7,
+        "bias": -0.2,
+        "medianRelErrPct": 64,
+        "within30Pct": 9
+      }
+    },
+    "jakarta-sudirman": {
+      "n": 409,
+      "imputedShare": 68,
+      "typology": {
+        "mae": 29.1,
+        "bias": -22.5,
+        "medianRelErrPct": 52,
+        "within30Pct": 36
+      },
+      "spatial": {
+        "mae": 27.1,
+        "bias": -14.5,
+        "medianRelErrPct": 40,
+        "within30Pct": 44
+      }
+    },
+    "yogyakarta-malioboro": {
+      "n": 1846,
+      "imputedShare": 97,
+      "typology": {
+        "mae": 2.6,
+        "bias": -0.5,
+        "medianRelErrPct": 25,
+        "within30Pct": 64
+      },
+      "spatial": {
+        "mae": 1.7,
+        "bias": -0.3,
+        "medianRelErrPct": 1,
+        "within30Pct": 74
+      }
+    }
+  }
+}

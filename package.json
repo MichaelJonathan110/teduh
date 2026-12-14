@@ -1,0 +1,26 @@
+{
+  "name": "teduh",
+  "version": "2.0.0",
+  "description": "Teduh — peta rute pejalan kaki paling teduh berbasis simulasi bayangan (GIS).",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "fetch": "node scripts/fetch-osm.mjs",
+    "build:data": "node scripts/build-area.mjs",
+    "calibrate": "node scripts/calibrate.mjs",
+    "test": "node --test"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.2",
+    "@vercel/functions": "4.0.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  }
+}

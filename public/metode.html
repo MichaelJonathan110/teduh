@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Metode &amp; keterbatasan — Teduh</title>
+  <meta name="description" content="Bagaimana Teduh menghitung bayangan kota dan rute jalan kaki paling teduh: data, rumus, validasi, dan keterbatasan.">
+  <meta name="theme-color" content="#ffffff">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,500..900&amp;family=Plus+Jakarta+Sans:wght@500..800&amp;display=swap">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/article.css">
+  <script src="/js/metode.js" type="module"></script>
+</head>
+<body>
+<nav class="site-nav">
+  <a class="brand" href="/" aria-label="Teduh, beranda">
+    <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M12.500 25h7.500l8 5h-9.500z" fill="#2fa392"/><path d="M4 4h22v6.500h-6V25h-7.500V10.500H4z" fill="#0d2b2c"/></svg>
+    <span class="brand__name">teduh</span>
+  </a>
+  <div class="site-nav__links">
+    <a href="/#guna">Kegunaan</a>
+    <a href="/metode" aria-current="page">Metode</a>
+    <a class="btn" href="/peta">Buka peta</a>
+  </div>
+</nav>
+
+<div class="article">
+  <aside class="toc" aria-label="Daftar isi">
+    <ol>
+      <li><a href="#pertanyaan">Pertanyaan</a></li>
+      <li><a href="#data">Data</a></li>
+      <li><a href="#tinggi">Tinggi bangunan</a></li>
+      <li><a href="#matahari">Posisi matahari</a></li>
+      <li><a href="#bayangan">Proyeksi bayangan</a></li>
+      <li><a href="#trotoar">Overlay trotoar</a></li>
+      <li><a href="#rute">Analisis jaringan</a></li>
+      <li><a href="#alat">Empat alat baru</a></li>
+      <li><a href="#kota3d">Kota 3D</a></li>
+      <li><a href="#warga">Data warga</a></li>
+      <li><a href="#batas">Keterbatasan</a></li>
+      <li><a href="#api">API terbuka</a></li>
+    </ol>
+  </aside>
+
+  <article class="prose">
+    <h1>Bagaimana Teduh menghitung bayangan sebuah kota.</h1>
+    <p class="lede">Semua analisis berjalan pada data terbuka dan rumus yang bisa diperiksa ulang. Halaman ini menjelaskan langkahnya, mengukur seberapa besar kesalahannya, dan menyebutkan apa saja yang belum bisa dilakukan.</p>
+
+    <h2 id="pertanyaan">Pertanyaan</h2>
+    <p>Aplikasi peta umumnya mengoptimalkan <em>jarak</em> atau <em>waktu</em>. Bagi pejalan kaki di kota tropis, ada variabel ketiga yang sama penting tapi tidak pernah dipetakan: <strong>berapa lama tubuh terpapar matahari langsung</strong>. Teduh menjawab dua pertanyaan:</p>
+    <ol>
+      <li>Pada tanggal dan jam tertentu, bagian jalan mana yang berada di bawah bayangan?</li>
+      <li>Di antara titik A dan B, rute mana yang meminimalkan paparan matahari, dan berapa tambahan jarak yang harus dibayar?</li>
+    </ol>
+
+    <h2 id="data">Data</h2>
+    <p>Seluruh data vektor berasal dari <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, diunduh lewat Overpass API (<code>scripts/fetch-osm.mjs</code>) lalu diolah menjadi berkas per kawasan (<code>scripts/build-area.mjs</code>).</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Objek</th><th>Tag OSM</th><th>Dipakai untuk</th></tr></thead>
+        <tbody>
+          <tr><td>Bangunan</td><td><code>building=*</code>, <code>height</code>, <code>building:levels</code></td><td>Penghalang matahari (prisma 2,5D)</td></tr>
+          <tr><td>Pohon</td><td><code>natural=tree</code>, <code>natural=tree_row</code></td><td>Kanopi; baris pohon diinterpolasi tiap 8 m</td></tr>
+          <tr><td>Hutan kota</td><td><code>natural=wood</code>, <code>landuse=forest</code></td><td>Area teduh sepanjang hari</td></tr>
+          <tr><td>Jaringan jalan</td><td><code>highway=*</code> kecuali yang tertutup bagi pejalan kaki</td><td>Graf rute; ruas dipecah ≤ 50 m</td></tr>
+          <tr><td>Jalur beratap</td><td><code>covered=yes</code>, <code>tunnel</code>, <code>highway=corridor</code></td><td>Selalu teduh</td></tr>
+          <tr><td>Fasilitas</td><td><code>amenity=drinking_water|shelter|bench</code>, halte</td><td>Titik bantu di peta</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="table-wrap" id="data-table"><p class="muted">Memuat statistik kawasan…</p></div>
+
+    <h2 id="tinggi">Tinggi bangunan</h2>
+    <p>Bayangan hanya seakurat tinggi bangunannya, dan di Indonesia sebagian besar bangunan OSM tidak punya tag tinggi. Teduh memakai empat lapis sumber, dari yang paling dapat dipercaya:</p>
+    <ol>
+      <li><strong>Tag <code>height</code></strong>: dipakai apa adanya.</li>
+      <li><strong>Tag <code>building:levels</code></strong>: jumlah lantai × 3,3 m.</li>
+      <li><strong>Imputasi spasial</strong>: median tinggi dari maksimal 7 bangunan bertag dalam radius 200 m yang luas tapaknya mirip (0,4–2,5×). Dasarnya adalah hukum pertama geografi Tobler: gedung tinggi cenderung berkelompok, begitu pula rumah-rumah kampung.</li>
+      <li><strong>Tipologi</strong>: nilai default menurut jenis bangunan dan luas tapak, misalnya rumah kecil di bawah 120 m² setinggi 6 m.</li>
+    </ol>
+    <p>Imputasi punya pagar pengaman. Tetangga tinggi tidak boleh membuat stasiun, masjid, sekolah, atau bengkel di sebelahnya ikut menjadi menara: jenis bangunan seperti itu memakai tinggi khasnya sendiri. Tinggi imputasi juga dibatasi empat kali lebar tapak, karena bangunan selangsing itu hampir pasti salah tebak. Aturan ini mengoreksi 40 bangunan di Jakarta, 9 di Yogyakarta, dan 3 di Bandung.</p>
+    <p>Untuk mengukur kesalahannya, setiap bangunan yang <em>punya</em> tag diuji dengan <strong>leave-one-out</strong>: tag-nya disembunyikan, tingginya ditebak dari bangunan lain, lalu dibandingkan dengan nilai sebenarnya (<code>npm run calibrate</code>).</p>
+    <div class="table-wrap" id="calib-table"><p class="muted">Memuat hasil validasi…</p></div>
+    <div class="callout"><p><strong>Cara membacanya.</strong> Imputasi spasial jelas membantu di Yogyakarta (sampel besar) dan di Jakarta, di mana bias terhadap gedung tinggi turun drastis. Di Bandung sampelnya hanya puluhan bangunan, terlalu sedikit untuk menarik kesimpulan. Karena itu, warna "kualitas data" di peta selalu bisa dinyalakan, supaya pengguna tahu bagian mana yang masih berupa tebakan.</p></div>
+
+    <h2 id="matahari">Posisi matahari</h2>
+    <p>Ketinggian (α) dan azimut (A) matahari dihitung dari tanggal Julian, anomali rata-rata, bujur ekliptika, deklinasi, dan sudut jam, mengikuti rumus astronomi ringkas yang juga dipakai pustaka SunCalc. Akurasinya sekitar ±0,3°, jauh lebih kecil daripada ketidakpastian tinggi bangunan.</p>
+    <div class="formula">
+      sin α = sin φ · sin δ + cos φ · cos δ · cos H<br>
+      tan A' = sin H / (cos H · sin φ − tan δ · cos φ)
+      <small>φ = lintang, δ = deklinasi matahari, H = sudut jam lokal. Azimut dikonversi ke arah kompas dari utara.</small>
+    </div>
+    <p>Kode yang <em>sama persis</em> (<code>shared/solar.js</code>) dijalankan di server untuk analisis dan di browser untuk animasi, sehingga bayangan yang kamu lihat identik dengan bayangan yang dipakai menghitung rute. Dari rumus yang sama, Teduh juga menghitung <em>hari tanpa bayangan</em>, yaitu hari ketika δ = φ.</p>
+
+    <h2 id="bayangan">Proyeksi bayangan</h2>
+    <p>Setiap bangunan dimodelkan sebagai prisma beratap datar. Puncaknya jatuh ke tanah pada jarak L, searah azimut matahari + 180°:</p>
+    <div class="formula">
+      L = h / tan α &nbsp;&nbsp;·&nbsp;&nbsp; d = L · (sin(A+180°), cos(A+180°))<br>
+      bayangan = convex hull(tapak ∪ (tapak + d))
+      <small>L dibatasi 250 m. Saat α &lt; 2°, seluruh kawasan dianggap teduh. Pohon: lingkaran tajuk berjari-jari r pada 0,75 h, digeser dengan cara yang sama.</small>
+    </div>
+    <p>Semua perhitungan geometri dilakukan dalam meter, pada proyeksi equirectangular lokal yang berpusat di tengah kawasan. Untuk wilayah ±2 km, distorsi jaraknya di bawah 0,05%.</p>
+
+    <h2 id="trotoar">Overlay trotoar</h2>
+    <p>Bayangan jarang jatuh tepat di as jalan. Yang penting adalah <strong>trotoar</strong>. Karena itu setiap ruas dicuplik tiap 4 m, lalu titik-titiknya digeser tegak lurus ke posisi trotoar kiri dan kanan. Lebar geser bergantung pada kelas jalan: 10 m untuk jalan primer, 6 m untuk tersier, 0 untuk jalur pejalan kaki.</p>
+    <p>Setiap titik diuji <em>point-in-polygon</em> terhadap poligon bayangan, dengan bantuan indeks grid 30 m agar cepat. Persentase teduh sebuah ruas adalah nilai <strong>maksimum</strong> dari sisi kiri dan kanan, dengan asumsi pejalan kaki memilih trotoar yang lebih teduh di setiap ruas sepanjang ≤ 50 m.</p>
+
+    <h2 id="rute">Analisis jaringan</h2>
+    <p>Rute dicari dengan algoritma Dijkstra (min-heap biner) di atas graf pejalan kaki. Ada dua pencarian sekaligus: satu dengan biaya jarak murni, satu lagi dengan biaya berbobot paparan:</p>
+    <div class="formula">
+      c(e) = ℓ(e) · (1 + k · (1 − s(e)) · I)<br>
+      I = min(1, sin α / sin 70°)
+      <small>ℓ = panjang ruas, s = fraksi teduh 0–1, k = "seberapa mau menghindari terik" (slider 0–8), I = intensitas terik. Matahari sore yang rendah lebih ringan daripada matahari siang.</small>
+    </div>
+    <p>Grafik <em>"kapan sebaiknya berangkat?"</em> mengunci geometri kedua rute, lalu menghitung ulang persentase teduhnya setiap 30 menit dari terbit sampai terbenam. Hasil per jam di-cache, sehingga permintaan berikutnya selesai dalam hitungan milidetik.</p>
+
+    <h2 id="alat">Empat alat baru</h2>
+    <p><strong>Pemandu sisi trotoar.</strong> Rute hanya menyebut jalan, padahal bedanya sering ada di sebelah kiri atau kanan jalan. Untuk setiap ruas, paparan kedua sisi dihitung terpisah, lalu <em>dynamic programming</em> memilih urutan sisi dengan terik paling sedikit. Setiap menyeberang diberi biaya, sehingga pemandu tidak menyuruh bolak-balik demi bayangan beberapa meter.</p>
+    <p><strong>Parkir teduh.</strong> Titik calon dicuplik di tepi jalan kecil dalam jarak jalan kaki dari tujuan. Bayangan disimulasikan berulang selama motor ditinggal, dan titik diurutkan menurut menit terkena matahari, dengan bobot tambahan untuk terik menjelang kamu pulang karena itulah yang membuat jok panas.</p>
+    <p><strong>Titik temu.</strong> Dijkstra dijalankan dari A dan dari B. Di antara simpul yang masuk akal untuk keduanya, dipilih yang meminimalkan terik orang yang <em>paling</em> kepanasan (kriteria minimaks), bukan total atau jarak tengahnya.</p>
+    <p><strong>Tanam pohon.</strong> Calon lubang dicuplik di kedua tepi rute, lalu dibuang bila menabrak bangunan, badan jalan, atau pohon lama. Pohon dipilih satu per satu: selalu yang menambah meter teduh terbanyak, dibobot intensitas terik tiap jam. Ini pendekatan <em>greedy</em> untuk masalah cakupan maksimum, dan hasilnya dibandingkan dengan jumlah pohon yang sama berjarak rata.</p>
+
+    <h2 id="kota3d">Kota 3D</h2>
+    <p>Gedung digambar dengan WebGL2 di atas peta: fasad, atap, dan jendela dibuat dari jenis bangunannya. Warna berasal dari tiga sumber, dan di kawasan yang sedang dibuka, kotak info saat kursor di atas gedung menyebutkan yang mana:</p>
+    <ul>
+      <li><strong>Tag OSM</strong> (<code>building:colour</code>, <code>roof:shape</code>, dan sejenisnya) bila ada.</li>
+      <li><strong>Disusun manual</strong> untuk sejumlah bangunan terkenal, misalnya Wisma 46 dan Gedung Merdeka.</li>
+      <li><strong>Perkiraan</strong> menurut jenis, tinggi, dan luas. Sebagian besar gedung masuk kelompok ini, jadi warnanya masuk akal tetapi belum tentu sama dengan aslinya.</li>
+    </ul>
+    <p>Kota 3D tidak berhenti di batas kawasan analisis. Di mana pun kamera berada, peramban mengambil ubin vektor OpenStreetMap di sekitarnya, lalu sebuah <em>Web Worker</em> membangun gedungnya per petak ±600 m dengan aturan tinggi dan warna yang sama. Bagian ini hanya untuk tampilan: rute dan persen teduh tetap dihitung dari data lengkap kawasan yang sedang dibuka. Bila suatu daerah tampak kosong, biasanya bangunannya memang belum dipetakan di OpenStreetMap.</p>
+    <p>Puncak setiap gedung sama dengan tinggi yang dipakai menghitung bayangan. Bentuk atap, jendela, dan menara kecil hanya untuk tampilan.</p>
+
+    <h2 id="warga">Data warga</h2>
+    <p>Data terbuka tidak pernah lengkap. Pengguna bisa menandai enam jenis temuan: pohon rindang, kanopi, air minum, tempat duduk teduh, titik terik, dan trotoar rusak. Laporan <strong>pohon</strong> dan <strong>kanopi</strong> langsung dimasukkan ke model bayangan, sehingga cache analisis kawasan dibatalkan dan rute dihitung ulang. Laporan disimpan di SQLite. Alamat IP tidak pernah disimpan mentah: yang disimpan hanya hash bergaram untuk membatasi spam (20 laporan per jam).</p>
+
+    <h2 id="batas">Keterbatasan</h2>
+    <ul class="limits">
+      <li><strong>Tinggi bangunan sebagian besar masih estimasi.</strong> Galatnya diukur di atas, tetapi bangunan tanpa tetangga bertag tetap bergantung pada tipologi.</li>
+      <li><strong>Atap datar dan convex hull.</strong> Atap pelana, menara bertingkat, dan bangunan berbentuk L membuat bayangan aktual sedikit berbeda dari model.</li>
+      <li><strong>Pohon sangat kurang terpetakan</strong> di OSM Indonesia. Akibatnya simulasi cenderung <em>meremehkan</em> keteduhan jalan yang rindang. Inilah alasan utama adanya fitur laporan warga.</li>
+      <li><strong>Hutan besar yang dipetakan sebagai <em>multipolygon</em></strong> di OSM belum ikut dihitung sebagai naungan.</li>
+      <li><strong>Kanopi ruko, emperan, dan halte</strong> umumnya tidak tercatat, kecuali dilaporkan warga.</li>
+      <li><strong>Bayangan ≠ suhu.</strong> Teduh tidak memodelkan suhu udara, kelembapan, angin, atau panas pantulan aspal. Ini adalah model paparan radiasi langsung, bukan indeks kenyamanan termal.</li>
+      <li><strong>Lebar trotoar diperkirakan dari kelas jalan</strong>, bukan dari data trotoar sebenarnya. Keberadaan dan kondisi trotoar juga tidak dijamin.</li>
+    </ul>
+
+    <h2 id="api">API terbuka</h2>
+    <p>Semua analisis tersedia sebagai JSON. Waktu memakai ISO 8601 dengan zona, misalnya <code>2026-12-11T15:30:00+07:00</code>.</p>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas</code><p>Daftar kawasan, statistik data, hasil kalibrasi, jumlah laporan.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id</code><p>Geometri lengkap: bangunan (+ tinggi & sumbernya), pohon, ruas jalan. Dikompres gzip, mendukung ETag.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/sun?t=</code><p>Posisi matahari, terbit/terbenam, hari tanpa bayangan tahun tersebut.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/exposure?t=</code><p>Persentase teduh tiap ruas jalan dan seluruh jaringan pada waktu t.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/route?from=lng,lat&amp;to=lng,lat&amp;t=&amp;alpha=3</code><p>Rute tercepat &amp; terteduh, metrik paparan, profil harian, dan <code>guide</code>: pemandu sisi trotoar.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/parkir?at=lng,lat&amp;t=&amp;minutes=120</code><p>Titik parkir tepi jalan paling teduh selama 30 sampai 600 menit, lengkap dengan garis waktu teriknya.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/temu?from=lng,lat&amp;to=lng,lat&amp;t=</code><p>Titik temu paling adil untuk dua orang, dan pembandingnya di tengah jarak.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/tanam?from=&amp;to=&amp;t=&amp;n=6&amp;size=sedang</code><p>Lokasi terbaik untuk 1 sampai 20 pohon di sepanjang rute, dengan keteduhan per jam sebelum dan sesudah.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/reach?from=lng,lat&amp;minutes=10&amp;t=</code><p>Jangkauan teduh: ruas yang terjangkau dalam N menit, jarak tempuh dan meter terik kumulatif per ruas.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/skyview?at=lng,lat&amp;t=</code><p>Lensa Langit: elevasi cakrawala per 2° (gedung &amp; pohon), Sky View Factor, isovist, dan garis waktu matahari terlihat/terhalang.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/annual?from=&amp;to=&amp;t=&amp;alpha=</code><p>Kalender teduh: % teduh rute untuk tanggal 15 tiap bulan × jam 06–18.</p></div>
+    <div class="endpoint"><span class="m post">POST</span><code>/api/explore</code><p><code>{ lng, lat }</code> di Indonesia → id sel ±1,3 km. Tambahkan <code>to: [lng, lat]</code> untuk area yang memuat dua titik (maksimal 3 km). Status <code>202</code> berarti sedang diunduh &amp; diolah; pantau dengan <code>GET /api/explore/:id</code>.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/geocode?q=&amp;near=lng,lat</code><p>Cari alamat atau nama tempat di Indonesia (Photon, cadangan Nominatim, di-cache). <code>near</code> mendahulukan hasil di sekitarnya; <code>missing</code> berarti nomor rumahnya belum tercatat di OSM.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/reports</code><p>Laporan warga di kawasan.</p></div>
+    <div class="endpoint"><span class="m post">POST</span><code>/api/areas/:id/reports</code><p><code>{ kind, lng, lat, size?, note? }</code>, dengan kind salah satu dari pohon, kanopi, air, duduk, panas, rusak.</p></div>
+    <div class="endpoint"><span class="m post">POST</span><code>/api/reports/:id/confirm</code><p>Konfirmasi laporan orang lain (sekali per pengguna).</p></div>
+  </article>
+</div>
+
+<footer class="site-footer">
+  <div><a class="brand" href="/"><span class="brand__name">teduh</span></a><p>Proyek akhir mata kuliah Sistem Informasi Geografis.</p></div>
+  <div><h4>Data</h4><ul><li>© <a href="https://www.openstreetmap.org/copyright">kontributor OpenStreetMap</a> (ODbL)</li><li>Peta dasar © OpenFreeMap, OpenMapTiles</li></ul></div>
+  <div><h4>Halaman</h4><ul><li><a href="/">Beranda</a></li><li><a href="/peta">Peta interaktif</a></li></ul></div>
+</footer>
+</body>
+</html>

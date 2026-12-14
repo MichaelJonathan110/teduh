@@ -1,0 +1,42 @@
+body { background: var(--card); }
+.article { display: grid; grid-template-columns: 220px minmax(0, 700px); gap: clamp(32px, 6vw, 96px); max-width: 1140px; margin: 0 auto; padding: clamp(36px, 5vw, 72px) clamp(20px, 4vw, 56px) 110px; }
+.toc { position: sticky; top: 28px; align-self: start; font-size: 14.5px; font-weight: 600; }
+.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.toc a { display: block; padding: 5px 10px; margin-left: -10px; border-radius: 5px; text-decoration: none; color: var(--ink-2); }
+.toc a:hover { background: var(--kuning); color: var(--ink); }
+
+.prose h1 { font-size: clamp(34px, 4.8vw, 62px); font-weight: 900; font-stretch: 120%; line-height: 1; letter-spacing: -0.035em; margin: 0 0 24px; }
+.prose .lede { font-size: 19px; font-weight: 600; line-height: 1.5; color: var(--ink); margin-bottom: 40px; }
+.prose h2 { font-size: clamp(25px, 2.6vw, 33px); margin: 64px 0 14px; scroll-margin-top: 24px; }
+.prose h3 { font-size: 20px; margin: 32px 0 8px; }
+.prose p, .prose li { font-size: 16px; line-height: 1.7; color: #24403f; }
+.prose ul, .prose ol { padding-left: 1.2em; }
+.prose li + li { margin-top: 6px; }
+.prose strong { font-weight: 800; color: var(--ink); }
+
+.formula { margin: 22px 0; padding: 18px 22px; background: var(--shade); color: #fff; border-radius: 8px; font: 600 16px/1.9 'Cambria Math', Cambria, 'STIX Two Math', Georgia, serif; overflow-x: auto; }
+.formula small { display: block; font: 500 13.5px/1.6 var(--sans); color: #cfe6e1; margin-top: 8px; }
+
+.table-wrap { overflow-x: auto; margin: 20px 0; }
+.prose table { width: 100%; border-collapse: collapse; font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.prose th { text-align: left; font: 700 13px var(--sans); color: var(--ink-3); padding: 8px 12px 8px 0; border-bottom: 2px solid var(--ink); }
+.prose td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.prose td.n, .prose th.n { text-align: right; }
+.prose tr.better td { background: var(--shade-soft); }
+
+.callout { margin: 24px 0; padding: 18px 22px; border-radius: 8px; background: #fff3cf; }
+.callout p:last-child { margin: 0; }
+.limits li::marker { color: var(--sun); }
+
+.endpoint { display: grid; grid-template-columns: 50px 1fr; gap: 4px 12px; padding: 13px 0; border-bottom: 1px solid var(--rule); font-size: 14px; }
+.endpoint .m { font: 800 12.5px/1.8 var(--sans); color: var(--shade); }
+.endpoint .m.post { color: var(--sun-text); }
+.endpoint > code { background: none; padding: 0; font: 600 14px/1.6 Consolas, 'Cascadia Mono', monospace; color: var(--ink); overflow-wrap: anywhere; }
+.endpoint p { grid-column: 2; margin: 0; font-size: 14.5px; line-height: 1.55; color: var(--ink-2); }
+
+@media (max-width: 860px) {
+  .article { grid-template-columns: minmax(0, 1fr); }
+  .toc { position: static; }
+  .toc ol { display: flex; flex-wrap: wrap; gap: 2px 6px; }
+  .toc a { margin: 0; background: var(--paper); }
+}

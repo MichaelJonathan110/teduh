@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Teduh: peta jalan kaki yang tidak kepanasan</title>
+  <meta name="description" content="Teduh menghitung bayangan gedung dan pohon jam demi jam, lalu menunjukkan rute, sisi trotoar, tempat parkir, dan titik temu yang paling teduh di mana pun di Indonesia.">
+  <meta property="og:title" content="Teduh: peta jalan kaki yang tidak kepanasan">
+  <meta property="og:description" content="Rute, sisi trotoar, tempat parkir, dan titik temu yang paling teduh, jam demi jam.">
+  <meta name="theme-color" content="#ffc928">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anybody:wdth,wght@50..150,500..900&amp;family=Plus+Jakarta+Sans:wght@500..800&amp;display=swap">
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/landing.css">
+  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
+  <script src="/js/landing.js" type="module"></script>
+</head>
+<body>
+
+<header class="hero">
+  <nav class="site-nav">
+    <a class="brand" href="/" aria-label="Teduh, beranda">
+      <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M12.500 25h7.500l8 5h-9.500z" fill="#2fa392"/><path d="M4 4h22v6.500h-6V25h-7.500V10.500H4z" fill="#0d2b2c"/></svg>
+      <span class="brand__name">teduh</span>
+    </a>
+    <div class="site-nav__links">
+      <a href="#guna">Kegunaan</a>
+      <a href="#matahari">Matahari tropis</a>
+      <a href="#kota">Kota</a>
+      <a href="/metode">Metode</a>
+      <a class="btn" href="/peta">Buka peta</a>
+    </div>
+  </nav>
+
+  <h1 class="hero__title" id="hero-title">Jalan di sisi<br>yang teduh</h1>
+
+  <div class="hero__row">
+    <p>Teduh menghitung bayangan setiap gedung dan pohon, jam demi jam. Kamu jadi tahu harus lewat jalan mana, di trotoar sebelah mana, dan parkir di mana.</p>
+    <form class="hero-search" id="hero-search" role="search" autocomplete="off">
+      <input type="search" name="q" placeholder="Alamat atau nama tempat" aria-label="Cari tempat di Indonesia" spellcheck="false">
+      <button class="btn" type="submit">Petakan</button>
+      <div class="hero-search__results" id="hero-results" hidden></div>
+    </form>
+  </div>
+
+  <figure class="hero__map">
+    <div id="hero-map" class="hero__canvas" aria-hidden="true"></div>
+    <figcaption class="hero__clock">
+      <span class="hero__time" id="hero-time">--.--</span>
+      <span id="hero-caption">Jalan Sudirman, Jakarta</span>
+    </figcaption>
+  </figure>
+</header>
+
+<main>
+  <section class="uses" id="guna">
+    <h2>Pertanyaan yang biasa kamu jawab sambil menyipitkan mata</h2>
+    <p class="uses__lede" id="uses-lede">Jawaban di bawah ini dihitung saat kamu membuka halaman, untuk Malioboro hari ini pukul 13.00.</p>
+
+    <article class="use" id="use-jalan">
+      <h3>Lewat mana, di trotoar sebelah mana?</h3>
+      <div class="use__answer"><p class="skeleton">Menghitung rute paling teduh dari Stasiun Tugu</p></div>
+    </article>
+    <article class="use" id="use-parkir">
+      <h3>Parkir motor di mana supaya joknya tidak panas waktu pulang?</h3>
+      <div class="use__answer"><p class="skeleton">Menyimulasikan dua jam bayangan di tepi jalan</p></div>
+    </article>
+    <article class="use" id="use-temu">
+      <h3>Ketemuan di mana supaya sama-sama tidak kepanasan?</h3>
+      <div class="use__answer"><p class="skeleton">Mencari titik yang adil untuk dua orang</p></div>
+    </article>
+    <article class="use" id="use-tanam">
+      <h3>Kalau cuma ada enam bibit pohon, ditanam di mana?</h3>
+      <div class="use__answer"><p class="skeleton">Mencoba ratusan lubang tanam di sepanjang rute</p></div>
+    </article>
+
+    <div class="also">
+      <p><b>Simulasi dua pejalan.</b> Satu lewat rute tercepat, satu lewat rute teduh. Setiap detik di bawah terik dihitung di kota 3D.</p>
+      <p><b>Lensa langit.</b> Menengadah dari titik mana pun dan lihat jam berapa matahari lolos di antara gedung.</p>
+      <p><b>Jangkauan teduh.</b> Sejauh apa kamu bisa berjalan 5 sampai 15 menit hampir tanpa terik.</p>
+      <p><b>Kalender setahun.</b> Trotoar yang teduh di bulan Juni bisa terik di bulan Desember.</p>
+    </div>
+  </section>
+
+  <section class="sunny" id="matahari">
+    <div class="sunny__wide">
+      <div>
+        <h2 id="noon-title">Tengah hari, bayangan hampir hilang</h2>
+        <p id="finding-length">Indonesia dekat khatulistiwa, jadi matahari siang hampir tegak lurus dan bayangan gedung tinggal beberapa meter.</p>
+      </div>
+      <div id="viz-length"></div>
+    </div>
+    <div class="sunny__pair">
+      <div>
+        <svg viewBox="0 0 350 150" class="sidewalk" role="img" aria-label="Pagi hari trotoar sisi timur yang teduh, sore hari trotoar sisi barat.">
+          <g>
+            <path d="M112 128 L112 44 L72 128 Z" class="shadow"/><rect x="6" y="66" width="26" height="62" class="b1"/><rect x="112" y="44" width="26" height="84" class="b2"/>
+            <rect x="32" y="122" width="16" height="6" class="walk"/><rect x="96" y="122" width="16" height="6" class="walk on"/><circle cx="125" cy="18" r="9" class="sun"/>
+            <text x="72" y="146">Pagi: sisi timur</text>
+          </g>
+          <g transform="translate(206 0)">
+            <path d="M32 128 L32 44 L72 128 Z" class="shadow"/><rect x="6" y="44" width="26" height="84" class="b2"/><rect x="112" y="66" width="26" height="62" class="b1"/>
+            <rect x="32" y="122" width="16" height="6" class="walk on"/><rect x="96" y="122" width="16" height="6" class="walk"/><circle cx="19" cy="18" r="9" class="sun"/>
+            <text x="72" y="146">Sore: sisi barat</text>
+          </g>
+          <path d="M0 128h144M206 128h144" class="floor"/>
+        </svg>
+        <h3>Trotoar yang teduh berpindah sisi</h3>
+        <p>Ambil trotoar di sisi datangnya matahari. Kedengarannya terbalik, tetapi gedung di sisi itulah yang menaungimu.</p>
+      </div>
+      <div>
+        <div id="viz-zenith"></div>
+        <h3>Dua kali setahun, tanpa bayangan</h3>
+        <p id="finding-zenith">Saat deklinasi matahari sama dengan lintang kota, benda tegak tidak berbayangan pada tengah hari.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="places" id="kota">
+    <div class="places__head">
+      <h2>Kota 3D dari Sabang sampai Merauke</h2>
+      <p>Geser peta ke mana saja dan gedungnya berdiri lengkap dengan warna, atap, dan bayangan. Untuk rute dan parkir teduh di tempat baru, Teduh mengolah jalan dan pohonnya dulu, biasanya setengah sampai dua menit.</p>
+    </div>
+    <div class="cities" id="cities">
+      <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+    </div>
+    <p class="more-cities" id="more-cities" hidden></p>
+    <div class="nusantara" id="nusantara-map" aria-hidden="true"></div>
+  </section>
+
+  <section class="join">
+    <h2>Ada pohon besar yang belum masuk peta?</h2>
+    <div>
+      <p>Data terbuka belum mencatat setiap trembesi atau emperan toko. Tandai yang kamu tahu, dan naungannya langsung ikut dihitung dalam rute semua orang.</p>
+      <p id="join-count"></p>
+      <a class="btn btn--sun" href="/peta?mode=reports">Tandai di peta</a>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div>
+    <a class="brand" href="/"><span class="brand__name">teduh</span></a>
+    <p>Proyek akhir mata kuliah Sistem Informasi Geografis, untuk pejalan kaki di kota tropis.</p>
+  </div>
+  <div>
+    <h4>Data</h4>
+    <ul>
+      <li>Bangunan, jalan, pohon © <a href="https://www.openstreetmap.org/copyright">kontributor OpenStreetMap</a> (ODbL)</li>
+      <li>Peta dasar © <a href="https://openfreemap.org">OpenFreeMap</a>, OpenMapTiles</li>
+    </ul>
+  </div>
+  <div>
+    <h4>Halaman</h4>
+    <ul>
+      <li><a href="/peta">Peta interaktif</a></li>
+      <li><a href="/metode">Metode dan keterbatasan</a></li>
+      <li><a href="/metode#api">API terbuka</a></li>
+    </ul>
+  </div>
+</footer>
+</body>
+</html>
