@@ -142,7 +142,7 @@ export function createApp({ registry, db, geocoder, logger = console }) {
   // ------------------------------------------------------------- umum
 
   router.get('/api/health', (req, res) =>
-    sendJson(req, res, 200, { ok: true, featured: [...registry.featured.keys()], explored: registry.index.size, uptimeSec: Math.round((Date.now() - startedAt) / 1000) }));
+    sendJson(req, res, 200, { ok: true, storage: registry.cells ? 'postgres' : 'disk', featured: [...registry.featured.keys()], explored: registry.index.size, uptimeSec: Math.round((Date.now() - startedAt) / 1000) }));
 
   router.get('/api/areas', async (req, res) => {
     await registry.sync();

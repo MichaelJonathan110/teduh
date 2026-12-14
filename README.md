@@ -1,5 +1,7 @@
 # Teduh: peta jalan kaki yang tidak kepanasan
 
+**Coba langsung:** https://teduh-navy.vercel.app
+
 > Jalan di sisi yang teduh.
 
 Teduh adalah aplikasi web SIG (Sistem Informasi Geografis) yang **mensimulasikan bayangan setiap gedung dan pohon, jam demi jam**, lalu mencarikan rute jalan kaki yang paling sedikit terpapar matahari — **di mana pun di Indonesia**. Tiga kawasan unggulan sudah diolah dan dikalibrasi (Sudirman–Thamrin Jakarta, Malioboro Yogyakarta, Braga–Asia Afrika Bandung); lokasi lain dipetakan otomatis dari OpenStreetMap saat dicari.
