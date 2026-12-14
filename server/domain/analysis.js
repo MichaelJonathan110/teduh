@@ -81,7 +81,7 @@ export function exposureAt(area, slot) {
   });
 }
 
-function dijkstra(area, from, to, costOf) {
+export function dijkstra(area, from, to, costOf) {
   const n = area.nodeXY.length;
   const distTo = new Float64Array(n).fill(Infinity);
   const viaEdge = new Int32Array(n).fill(-1);

@@ -47,6 +47,8 @@ section p { color: var(--ink-2); max-width: 62ch; }
 .grow span { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: end; font-size: 12px; text-align: center; color: var(--ink-3); }
 .grow i { display: block; background: var(--rule-strong); }
 .grow i.add { background: #62b457; }
+.grow--hujan i { background: #1f6fb2; border-radius: 3px 3px 0 0; }
+.grow--hujan i.dry { background: var(--rule-strong); }
 .also { margin-top: clamp(26px, 3vw, 44px); padding-top: clamp(26px, 3vw, 44px); border-top: 3px solid var(--ink); display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
 .also p { margin: 0; font-size: 15px; }
 .also b { display: block; color: var(--ink); font-size: 17px; margin-bottom: 4px; }

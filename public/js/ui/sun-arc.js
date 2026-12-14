@@ -2,12 +2,13 @@
 //   latar  = warna langit tiap jam, dari model atmosfer yang sama dengan peta
 //   titik  = lintasan tinggi matahari
 //   batang = % teduh rute terpilih pada jam itu
+//   biru   = peluang hujan, turun dari tepi atas
 
 import { sunPosition, localDate, sunTimes } from '/shared/solar.js';
 import { atmosphereAt } from '../map/atmosphere.js';
 import { fmtClock } from '../lib/format.js';
 
-const T0 = 300, T1 = 1140; // 05.00–19.00, sama dengan rentang penggeser
+const T0 = 300, T1 = 1380; // 05.00–23.00, sama dengan rentang penggeser
 
 export class SunArc {
   constructor(svg) {
@@ -34,6 +35,12 @@ export class SunArc {
     this.#draw();
   }
 
+  /** Peluang hujan per jam ([{ minutes, p }]), atau null. */
+  setRain(rows) {
+    this.rain = rows;
+    this.#draw();
+  }
+
   #draw() {
     const box = this.svg.parentElement.getBoundingClientRect();
     if (!this.samples || !box.width) return;
@@ -47,7 +54,7 @@ export class SunArc {
     const { sunrise, sunset, noon } = this.times;
     const every = W > 520 ? 1 : W > 260 ? 2 : 3;
     const labels = [];
-    for (let h = 6; h <= 18; h += every) labels.push(`<text x="${this.x(h * 60).toFixed(1)}" y="${H + 15}" text-anchor="middle">${String(h).padStart(2, '0')}</text>`);
+    for (let h = 6; h <= 22; h += every) labels.push(`<text x="${this.x(h * 60).toFixed(1)}" y="${H + 15}" text-anchor="middle">${String(h).padStart(2, '0')}</text>`);
     const rows = this.bars || [];
     const gap = rows.length > 1 ? rows[1].minutes - rows[0].minutes : 30;
     const bw = Math.max(2, (gap / (T1 - T0)) * W - 3);
@@ -55,13 +62,16 @@ export class SunArc {
       const h = (r.shadiest / 100) * (H - 6);
       return `<rect class="day__bar" data-m="${r.minutes}" x="${(this.x(r.minutes) - bw / 2).toFixed(1)}" y="${(H - h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}"/>`;
     }).join('');
+    const hw = (60 / (T1 - T0)) * W;
+    const rain = (this.rain || []).filter((r) => r.p >= 30)
+      .map((r) => `<rect class="day__rain" x="${(this.x(r.minutes) + 1).toFixed(1)}" y="0" width="${(hw - 2).toFixed(1)}" height="${((r.p / 100) * H * 0.42).toFixed(1)}"/>`).join('');
     const path = this.samples.filter(([, a]) => a > 0).map(([m, a]) => `${this.x(m).toFixed(1)},${this.y(a).toFixed(1)}`).join(' ');
     this.gap = gap;
     this.svg.setAttribute('viewBox', `0 0 ${W} ${box.height}`);
     this.svg.innerHTML = `
       <title>Terbit ${fmtClock(sunrise)}, tertinggi ${Math.round(noon.altitude)}° pukul ${fmtClock(noon.minutes)}, terbenam ${fmtClock(sunset)}</title>
       <defs><linearGradient id="sky-strip">${stops.join('')}</linearGradient><clipPath id="strip-clip"><rect width="${W}" height="${H}" rx="5"/></clipPath></defs>
-      <g clip-path="url(#strip-clip)"><rect width="${W}" height="${H}" fill="url(#sky-strip)"/>${bars}<polyline class="day__curve" points="${path}"/></g>
+      <g clip-path="url(#strip-clip)"><rect width="${W}" height="${H}" fill="url(#sky-strip)"/>${bars}${rain}<polyline class="day__curve" points="${path}"/></g>
       <rect class="day__frame" width="${W}" height="${H}" rx="5"/>
       ${labels.join('')}
       <line class="day__line" y1="0" y2="${H}"/><circle class="day__sun" r="9"/>`;

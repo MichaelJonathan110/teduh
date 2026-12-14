@@ -22,7 +22,7 @@ Lalu buka <http://localhost:3000>. Data OSM yang sudah diolah ada di `data/areas
 |---|---|
 | `npm start` | Jalankan server (port 3000, ubah dengan `PORT=`) |
 | `npm run dev` | Server dengan auto-restart |
-| `npm test` | 36 uji unit + integrasi API |
+| `npm test` | 46 uji unit + integrasi API |
 | `npm run fetch` | Unduh ulang data mentah OSM via Overpass |
 | `npm run build:data` | Olah data mentah → graf jalan, tinggi bangunan, pohon |
 | `npm run calibrate` | Validasi silang estimasi tinggi bangunan (leave-one-out) |
@@ -41,9 +41,10 @@ Postgres menyimpan laporan warga, area jelajah baru, dan status pekerjaan antar-
 
 ## Halaman
 
-- **`/`**: beranda. Semua angkanya dihitung saat dibuka: kota 3D Sudirman dari pagi sampai petang, jawaban nyata untuk empat pertanyaan sehari-hari di Malioboro, panjang bayangan hari ini, dan hari tanpa bayangan.
+- **`/`**: beranda. Semua angkanya dihitung saat dibuka: kota 3D Sudirman dari pagi sampai petang, jawaban nyata untuk lima pertanyaan sehari-hari di Malioboro, panjang bayangan hari ini, dan hari tanpa bayangan.
 - **`/peta`**: aplikasi utama. Cari tempat mana pun di Indonesia (atau tombol *Petakan keteduhan di sini*). Fiturnya: slider jam + animasi satu hari, bayangan 3D, pewarnaan paparan tiap ruas jalan, perbandingan rute tercepat vs terteduh, grafik *kapan sebaiknya berangkat*, mode kualitas data, dan laporan warga. Status (kawasan, tanggal, jam, titik A/B) tersimpan di URL sehingga bisa dibagikan. Fitur lanjutan:
   - **Pemandu sisi trotoar**: petunjuk kiri/kanan dan kapan menyeberang, dipilih dengan *dynamic programming* supaya teriknya paling sedikit tanpa bolak-balik menyeberang. Bisa diunduh sebagai GPX.
+  - **Hujan**: prakiraan 7 hari per 15 menit (mulai, puncak, reda, jendela kering), peringatan dini BMKG, jam berangkat supaya tetap kering, rute paling terlindung menurut arah angin, perkiraan seberapa basah dengan/tanpa payung, tempat berteduh terdekat, pemberitahuan sebelum hujan, dan laporan hujan serta genangan dari warga.
   - **Parkir teduh**: tempat parkir motor tepi jalan yang tetap teduh selama ditinggal 1–8 jam, lengkap dengan garis waktu teduh/terik dan perkiraan jok adem, hangat, atau panas.
   - **Titik temu**: tempat bertemu dua orang yang meminimalkan terik orang yang paling kepanasan (minimaks), dibandingkan dengan titik tengah jarak.
   - **Tanam pohon**: lokasi terbaik untuk 1–20 pohon di sepanjang rute (*greedy maximum coverage*), langsung tumbuh di peta 3D; hasilnya bisa diunduh sebagai GeoJSON.
@@ -71,6 +72,7 @@ Postgres menyimpan laporan warga, area jelajah baru, dan status pekerjaan antar-
 10. **Variasi musiman**: bayangan dihitung ulang untuk tanggal 15 tiap bulan, hanya untuk bangunan dalam radius bayangan maksimum dari rute.
 11. **Jelajah on-demand**: titik di Indonesia → sel ±1,3 km (grid 0,012°) → Overpass (mirror + backoff) → pipeline yang sama → cache disk + LRU memori. Zona waktu WIB/WITA/WIT ditentukan dari bujur; nama tempat dari reverse geocoding Nominatim (dibatasi 1 permintaan/detik, di-cache).
 12. **Pencarian alamat** (`shared/address.js`): singkatan (Jl., Gg., Jend.), nomor rumah, RT/RW, dan kode pos diurai dulu; hasil Photon diperingkat menurut kecocokan kata, nomor, dan jarak dari yang sedang dilihat. Bila Photon gagal, Nominatim dipakai sebagai cadangan. Teks yang diketik dikirim server ke layanan tersebut. Nomor rumah yang belum ada di OSM ditandai, dan titiknya jatuh di jalannya.
+13. **Perlindungan dari hujan** (`shared/rain.js`, `server/domain/rain.js`): angin memiringkan hujan, jadi hujan diperlakukan sebagai sinar dengan ketinggian `90° − atan(angin / kecepatan jatuh)` dan azimut arah angin, lalu memakai mesin bayangan yang sama. Dijkstra meminimalkan jarak tanpa pelindung dan titik genangan.
 
 ## Arsitektur
 
@@ -84,6 +86,7 @@ shared/            ← kode SIG isomorfik: dipakai server DAN browser
   heights.js         estimasi tinggi bangunan (tag, imputasi, tipologi)
   region.js          batas Indonesia, zona waktu, grid sel jelajah, area dua titik
   address.js         urai alamat Indonesia, koordinat tempelan, peringkat hasil
+  rain.js            kelas & cerita hujan, kemiringan, air yang mengenai badan
 server/
   index.js           bootstrap, graceful shutdown
   app.js             rute API, validasi input, header keamanan (CSP, dll.)
@@ -91,6 +94,8 @@ server/
   domain/area.js     model kawasan: graf, titik sampel trotoar, cache LRU
   domain/analysis.js paparan, Dijkstra, profil harian, jangkauan, matriks tahunan
   domain/ideas.js    pemandu sisi, parkir teduh, titik temu, tanam pohon
+  domain/rain.js     perlindungan hujan, rute terlindung, tempat berteduh
+  lib/weather.js     Open-Meteo dan peringatan dini BMKG (cache, cadangan)
   cloud.js           penyimpanan Postgres untuk Vercel (laporan, sel, pekerjaan)
   domain/registry.js kawasan unggulan + sel jelajah on-demand (antrean, cache)
   pipeline/          Overpass, pembangun graf (dipakai CLI & server)
@@ -117,4 +122,4 @@ CSP ketat, `X-Content-Type-Options`, perlindungan path traversal pada file stati
 
 ## Atribusi
 
-Data © kontributor [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL), diambil lewat Overpass API, Nominatim, dan [Photon](https://photon.komoot.io). Peta dasar © [OpenFreeMap](https://openfreemap.org) / OpenMapTiles. Rendering: [MapLibre GL JS](https://maplibre.org) dan [three.js](https://threejs.org) (model 3D). Rumus posisi matahari mengikuti *Astronomy Answers* (Strous) seperti pada pustaka SunCalc.
+Data © kontributor [OpenStreetMap](https://www.openstreetmap.org/copyright) (ODbL), diambil lewat Overpass API, Nominatim, dan [Photon](https://photon.komoot.io). Peta dasar © [OpenFreeMap](https://openfreemap.org) / OpenMapTiles. Prakiraan cuaca oleh [Open-Meteo](https://open-meteo.com) (CC BY 4.0; API gratisnya untuk pemakaian nonkomersial), peringatan dini oleh [BMKG](https://www.bmkg.go.id). Rendering: [MapLibre GL JS](https://maplibre.org) dan [three.js](https://threejs.org) (model 3D). Rumus posisi matahari mengikuti *Astronomy Answers* (Strous) seperti pada pustaka SunCalc.

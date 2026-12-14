@@ -12,7 +12,13 @@ export const REPORT_KINDS = {
   duduk: 'Tempat duduk teduh',
   panas: 'Titik terik',
   rusak: 'Trotoar rusak / terhalang',
+  genangan: 'Sering tergenang',
+  hujan: 'Sedang hujan di sini',
 };
+/** Kabar hujan hanya berguna selagi segar. */
+export const RAIN_NEWS_MS = 60 * 60_000;
+export const fresh = (r) => r.kind !== 'hujan' || Date.now() - Date.parse(r.createdAt) < RAIN_NEWS_MS;
+
 export const SHADE_KINDS = new Set(['pohon', 'kanopi']);
 
 export function openDb(file) {

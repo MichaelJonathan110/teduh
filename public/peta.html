@@ -13,6 +13,7 @@
   <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/rain.css">
   <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js" defer></script>
   <script src="/js/peta.js" type="module"></script>
 </head>
@@ -22,6 +23,7 @@
   <main class="stage" id="stage">
     <div id="map" class="map" aria-label="Peta interaktif"></div>
     <div class="tint" id="tint" aria-hidden="true"></div>
+    <canvas class="rain-fx" id="rain-fx" aria-hidden="true" hidden></canvas>
     <svg class="cast" id="cast" aria-hidden="true"></svg>
 
     <div class="compass" id="compass" aria-hidden="true" data-cast="round">
@@ -34,9 +36,9 @@
     </div>
 
     <div class="legend" id="legend" data-cast>
-      <div class="legend__title">Teduh di trotoar</div>
-      <div class="legend-ramp"></div>
-      <div class="legend__scale"><span>Terik</span><span>Teduh</span></div>
+      <div class="legend__title" id="legend-title">Teduh di trotoar</div>
+      <div class="legend-ramp" id="legend-ramp"></div>
+      <div class="legend__scale"><span id="legend-lo">Terik</span><span id="legend-hi">Teduh</span></div>
     </div>
 
     <section class="dock" aria-label="Waktu simulasi" data-cast>
@@ -48,7 +50,7 @@
         </div>
       </div>
       <div class="day">
-        <input type="range" id="time" min="300" max="1140" step="5" value="930" aria-label="Jam simulasi">
+        <input type="range" id="time" min="300" max="1380" step="5" value="930" aria-label="Jam simulasi">
         <svg id="sun-arc" role="img" aria-label="Langit dari pagi sampai petang, tinggi matahari, dan keteduhan rute tiap jam"></svg>
       </div>
       <div class="dock__side">
@@ -60,6 +62,7 @@
           <div><dt>Matahari</dt><dd><span id="r-alt">—</span> <span id="r-az"></span></dd></div>
           <div><dt>Bayangan gedung 10 lantai</dt><dd id="r-len">—</dd></div>
           <div><dt>Jalan yang teduh</dt><dd id="r-net">—</dd></div>
+          <div><dt>Peluang hujan</dt><dd id="r-rain">—</dd></div>
         </dl>
       </div>
     </section>
@@ -112,6 +115,7 @@
         <svg class="brand__mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M12.500 25h7.500l8 5h-9.500z" fill="#2fa392"/><path d="M4 4h22v6.500h-6V25h-7.500V10.500H4z" fill="#ffc928"/></svg>
       </a>
       <button role="tab" id="tab-route" aria-controls="pane-route" aria-selected="true"><svg viewBox="0 0 24 24"><circle cx="13" cy="4" r="1.800"/><path d="M9 21l2.500-6 -2-2.500 1.200-5L14 9.500l1.500 2.500 2.500.8M10.700 7.500L7.500 9.500 7 13M12 15l2.800 2 .7 4"/></svg>Jalan</button>
+      <button role="tab" id="tab-rain" aria-controls="pane-rain" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M3.500 12a8.500 8.500 0 0117 0zM12 3.500V2M12 12v7a2.200 2.200 0 004.400 0"/></svg>Hujan</button>
       <button role="tab" id="tab-park" aria-controls="pane-park" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.500"/><path d="M9.500 16.500v-9h3.200a2.800 2.800 0 010 5.600H9.500"/></svg>Parkir</button>
       <button role="tab" id="tab-meet" aria-controls="pane-meet" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M3 5c0 6 3 7 9 7M21 5c0 6-3 7-9 7M12 12v5"/><circle cx="12" cy="19.500" r="2"/><path d="M1.500 6.500L3 4.500l1.500 2M19.500 6.500L21 4.500l1.500 2"/></svg>Temu</button>
       <button role="tab" id="tab-plant" aria-controls="pane-plant" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24"><path d="M12 21v-9M12 15l-3-2.500M8 14a4.500 4.500 0 01-1.500-8.500 5.500 5.500 0 0111 0A4.500 4.500 0 0116 14zM7 21h10"/></svg>Tanam</button>
@@ -149,12 +153,34 @@
 
     <div class="panes">
       <section class="pane" id="pane-route" role="tabpanel" aria-labelledby="tab-route">
+        <button type="button" class="rain-hint" id="rain-hint" hidden></button>
         <div id="route-result" aria-live="polite"></div>
         <div class="alpha">
           <div class="alpha__head"><label for="alpha">Seberapa mau memutar demi teduh?</label><output id="alpha-out" for="alpha">Sedang</output></div>
           <input class="slider" type="range" id="alpha" min="0" max="8" step="1" value="3">
           <div class="alpha__scale"><span>Yang penting cepat</span><span>Rela memutar</span></div>
         </div>
+      </section>
+
+      <section class="pane pane--hujan" id="pane-rain" role="tabpanel" aria-labelledby="tab-rain" hidden>
+        <div id="rain-forecast"></div>
+        <div id="rain-route" aria-live="polite"></div>
+        <section class="block sos">
+          <h3>Kehujanan di jalan?</h3>
+          <p>Tempat berteduh terdekat lewat jalan, bukan garis lurus.</p>
+          <div class="ask">
+            <button type="button" class="btn btn--sun" id="refuge-gps">Cari dari lokasi saya</button>
+            <div class="alamat"><input type="text" id="refuge-addr" aria-label="Alamat tempat kamu kehujanan" placeholder="Atau ketik alamatnya"></div>
+          </div>
+          <div id="refuge-out" aria-live="polite"></div>
+        </section>
+        <section class="block">
+          <h3>Kabari dan laporkan</h3>
+          <label class="switch"><input type="checkbox" id="rain-notify"><span></span>Kabari sebelum hujan</label>
+          <p class="note">Pemberitahuan muncul paling cepat 45 menit sebelumnya, selama halaman ini terbuka.</p>
+          <div class="row"><button type="button" class="btn btn--ghost btn--sm" data-lapor="hujan">Di sini sedang hujan</button><button type="button" class="btn btn--ghost btn--sm" data-lapor="genangan">Tandai genangan</button></div>
+        </section>
+        <p class="note">Prakiraan dari <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0), peringatan dini dari <a href="https://www.bmkg.go.id/" target="_blank" rel="noopener">BMKG</a>. Hujan tropis sering sangat lokal, jadi anggap jamnya sebagai perkiraan. <a href="/metode#hujan">Cara menghitungnya</a></p>
       </section>
 
       <section class="pane" id="pane-park" role="tabpanel" aria-labelledby="tab-park" hidden>

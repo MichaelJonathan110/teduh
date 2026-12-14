@@ -15,7 +15,7 @@ export const TREE_SIZES = {
   sedang: { r: 4, h: 9 },
   besar: { r: 6.5, h: 15 },
 };
-export const CANOPY_MODEL = { r: 3, h: 3.5 };
+export const CANOPY_MODEL = { r: 3, h: 3.5, roof: true };
 
 export class Area {
   constructor(data) {

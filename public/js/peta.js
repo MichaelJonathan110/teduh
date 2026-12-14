@@ -9,8 +9,8 @@ import { compassLabel, sunTimes, sunPosition, localDate } from '/shared/solar.js
 import { pointSegment } from '/shared/geo.js';
 import { cellFromId, isCellId, inIndonesia, timezoneOf, metersBetween, MAX_WALK_M } from '/shared/region.js';
 import { ShadowScene } from './map/scene.js';
-import { loadBaseStyle, maskFeature, addAreaLayers, addAnalysisLayers, shadeRamp, BUILDING_QUALITY, QUALITY_LABEL, COLORS, EMPTY } from './map/style.js';
-import { applyAtmosphere, atmosphereAt } from './map/atmosphere.js';
+import { loadBaseStyle, maskFeature, addAreaLayers, addAnalysisLayers, shadeRamp, coverRamp, BUILDING_QUALITY, QUALITY_LABEL, COLORS, EMPTY } from './map/style.js';
+import { applyAtmosphere, atmosphereAt, overcast } from './map/atmosphere.js';
 import { CityLayer } from './map/city-layer.js';
 import { WorldCity } from './map/world-city.js';
 import { KINDS } from '/shared/buildings.js';
@@ -20,10 +20,13 @@ import { SunArc } from './ui/sun-arc.js';
 import { renderRoute, renderRouteEmpty, renderRouteLoading } from './ui/route-panel.js';
 import { buildReportForm, renderReportList, reportsGeoJSON } from './ui/reports.js';
 import { Finder } from './ui/finder.js';
-import { AddressBox } from './ui/address-box.js';
+import { AddressBox, currentPosition } from './ui/address-box.js';
 import { renderSkyLens } from './ui/sky-lens.js';
 import { renderAnnual } from './ui/annual.js';
 import { CastShadows } from './ui/cast.js';
+import { RainFx } from './map/rain-fx.js';
+import { renderForecast, renderRainRoute, renderRefuges, dayStart } from './ui/rain-panel.js';
+import { slotAt, rainState, rainStory, rainClass } from '/shared/rain.js';
 import { guideGeoJSON, toGpx, download, renderParking, renderMeeting, renderPlanting } from './ui/everyday.js';
 
 const $ = (s) => document.querySelector(s);
@@ -54,6 +57,7 @@ const state = {
   picking: null,
   sun: null, route: null, reports: [],
   exploring: null, walk: null, atmo: true,
+  weather: null, rainKey: null, rainStops: null, rainBars: '',
   tab: 'route', park: null, meet: null, planned: [],
 };
 
@@ -202,6 +206,12 @@ function addAppLayers() {
     layout: { 'line-cap': 'round', 'line-join': 'round' },
     paint: { 'line-color': shadeRamp(), 'line-width': 6 },
   });
+  for (const id of ['rain-route', 'rain-fast', 'refuge']) map.addSource(id, { type: 'geojson', data: EMPTY });
+  const round = { 'line-cap': 'round', 'line-join': 'round' };
+  map.addLayer({ id: 'rain-fast', type: 'line', source: 'rain-fast', layout: { 'line-join': 'round' }, paint: { 'line-color': COLORS.ink, 'line-width': 2.6, 'line-dasharray': [1.6, 1.4], 'line-opacity': 0.85 } });
+  map.addLayer({ id: 'rain-route-casing', type: 'line', source: 'rain-route', layout: round, paint: { 'line-color': '#ffffff', 'line-width': 11 } });
+  map.addLayer({ id: 'rain-route', type: 'line', source: 'rain-route', layout: round, paint: { 'line-color': coverRamp(), 'line-width': 6.5 } });
+  map.addLayer({ id: 'refuge', type: 'line', source: 'refuge', layout: round, paint: { 'line-color': COLORS.ink, 'line-width': 5, 'line-dasharray': [0.2, 1.8] } });
   map.addLayer({
     id: 'plan', type: 'circle', source: 'plan', maxzoom: 17.4,
     paint: { 'circle-radius': 7, 'circle-color': '#62b457', 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff' },
@@ -253,7 +263,7 @@ if (canHover) {
     const edge = state.scene?.payload.edges[f.id];
     if (!edge) return;
     const s = f.properties.s;
-    hover.setLngLat(e.lngLat).setHTML(`<div class="pop"><h4>${escapeHtml(edge.n || 'Jalan tanpa nama')}</h4><p>${s < 0 ? 'Belum dihitung' : `${s}% teduh`}${edge.c ? ', beratap' : ''}</p></div>`).addTo(map);
+    hover.setLngLat(e.lngLat).setHTML(`<div class="pop"><h4>${escapeHtml(edge.n || 'Jalan tanpa nama')}</h4><p>${s < 0 ? 'Belum dihitung' : `${s}% ${state.tab === 'rain' ? 'terlindung dari hujan' : 'teduh'}`}${edge.c ? ', beratap' : ''}</p></div>`).addTo(map);
   });
   map.on('mouseleave', 'edges', () => hover.remove());
   map.on('mousemove', 'buildings', (e) => {
@@ -280,6 +290,8 @@ if (canHover) {
 }
 
 // ------------------------------------------------------------------ jam, matahari & atmosfer
+
+let rainPins = [], refugePins = [];
 
 const arc = new SunArc($('#sun-arc'));
 const cast = new CastShadows($('#cast'), $('#app'));
@@ -318,9 +330,11 @@ map.on('moveend', () => {
 
 function applyAtmo() {
   if (!state.sun) return;
-  const atmo = atmosphereAt(state.atmo ? state.sun.altitude : 50);
+  let atmo = atmosphereAt(state.atmo ? state.sun.altitude : 50);
+  const wx = state.tab === 'rain' ? weatherNow() : null;
+  if (wx) atmo = overcast(atmo, wx.cloud, rainState(wx) === 'kering' ? 0 : wx.r);
   city?.setSun(viewSun(), atmo);
-  if (state.atmo) applyAtmosphere(map, state.sun, ui.tint);
+  if (state.atmo) applyAtmosphere(map, state.sun, ui.tint, atmo);
   else {
     map.setLight({ anchor: 'viewport', position: [1.15, 210, 30], color: '#ffffff', intensity: 0.5 });
     ui.tint.style.setProperty('--tint', 'transparent');
@@ -356,11 +370,13 @@ const fetchExposure = serial(async () => {
   const area = state.area;
   setBusy(1);
   try {
-    const res = await api(`/api/areas/${area.id}/exposure?t=${encodeURIComponent(isoAt())}`);
-    if (area !== state.area || !edgesFC) return;
-    res.shade.forEach((s, i) => (edgesFC.features[i].properties.s = s));
+    const inRain = () => state.tab === 'rain' && !!weatherNow(), rain = inRain();
+    const res = await api(`/api/areas/${area.id}/${rain ? 'hujan' : 'exposure'}?t=${encodeURIComponent(isoAt())}`);
+    if (area !== state.area || !edgesFC || rain !== inRain()) return;
+    paintEdges(rain);
+    (rain ? res.cover : res.shade).forEach((s, i) => (edgesFC.features[i].properties.s = s));
     map.getSource('edges').setData(edgesFC);
-    countUp(ui.net, res.networkShadePct);
+    if (!rain) countUp(ui.net, res.networkShadePct);
   } catch (err) {
     if (!isAbort(err)) toast(err.message, { error: true });
   } finally {
@@ -382,13 +398,14 @@ function countUp(el, to) {
 }
 
 function setTime(minutes, { ymd } = {}) {
-  state.minutes = Math.max(300, Math.min(1140, Math.round(minutes / 5) * 5));
+  state.minutes = Math.max(300, Math.min(1380, Math.round(minutes / 5) * 5));
   if (ymd && ymd !== state.ymd) {
     state.ymd = ymd;
     const [lng, lat] = state.area.center;
     arc.setDay(state.ymd, lat, lng, tz());
   }
   renderClock();
+  renderRain();
   fetchExposure();
   if (state.from && state.to) scheduleRoute();
   if (!playTimer) refreshEveryday();
@@ -765,6 +782,7 @@ function clearMeet() {
 /** Perbarui hasil parkir/temu setelah jam atau titik berubah. */
 const refreshSoon = debounce(() => {
   if (state.tab === 'meet') runMeet();
+  if (state.tab === 'rain') runRainRoute();
   if (state.tab === 'park' && state.park) runPark(undefined, { fit: false });
 }, 280);
 function refreshEveryday() { refreshSoon(); }
@@ -837,7 +855,9 @@ function showTabLayers() {
   const show = (ids, on) => ids.forEach((id) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none'));
   const t = state.tab;
   show(['meet', 'meet-casing'], t === 'meet');
-  show(['route-fast', 'route-shady', 'route-shady-casing', 'guide', 'guide-step'], t !== 'meet' && t !== 'park');
+  show(['rain-route', 'rain-route-casing', 'rain-fast', 'refuge'], t === 'rain');
+  show(['route-fast', 'route-shady', 'route-shady-casing', 'guide', 'guide-step'], !['meet', 'park', 'rain'].includes(t));
+  for (const m of [...rainPins, ...refugePins]) m.getElement().style.display = t === 'rain' ? '' : 'none';
   if (meetPin) meetPin.getElement().style.display = t === 'meet' ? '' : 'none';
   for (const m of [...parkPins, parkTarget]) m.getElement().style.display = t === 'park' ? '' : 'none';
   for (const m of Object.values(pins)) m.getElement().style.display = t === 'park' ? 'none' : '';
@@ -940,6 +960,7 @@ function clearAnalysis() {
   ui.annualOut.innerHTML = '';
   clearPark();
   clearMeet();
+  clearRain();
   ui.meetOut.innerHTML = '';
   state.plan = null;
   state.planned = [];
@@ -951,6 +972,198 @@ $('#lens-pick').addEventListener('click', () => setPicking('lens'));
 $('#reach-pick').addEventListener('click', () => setPicking('reach'));
 ui.annualRun.addEventListener('click', runAnnual);
 
+// ------------------------------------------------------------------ hujan
+
+const rainUi = { forecast: $('#rain-forecast'), route: $('#rain-route'), refuge: $('#refuge-out'), hint: $('#rain-hint'), notify: $('#rain-notify'), out: $('#r-rain') };
+const rainFx = new RainFx($('#rain-fx'), map, { still: reduceMotion });
+
+function weatherNow(minutes = state.minutes) {
+  return state.weather?.slots ? slotAt(state.weather.slots, dateAt(minutes).valueOf()) : null;
+}
+
+async function loadWeather({ quiet = false } = {}) {
+  const area = state.area;
+  if (!quiet) renderRain();
+  try {
+    const wx = await api(`/api/areas/${area.id}/cuaca`);
+    if (area !== state.area) return;
+    state.weather = { ...wx, loadedAt: Date.now() };
+    state.rainKey = null;
+  } catch (err) {
+    if (area !== state.area) return;
+    if (!state.weather?.slots) state.weather = { error: err.message };
+  }
+  renderRain();
+  if (state.tab === 'rain') { fetchExposure(); refreshEveryday(); }
+  maybeNotify();
+}
+
+/** Bagian yang hanya bergantung pada prakiraan dan jam: murah, dipanggil tiap jam digeser. */
+const renderRain = rafOnce(() => {
+  if (!state.area || !state.scene) return;
+  const wx = state.weather, s = weatherNow(), wet = !!s && rainState(s) !== 'kering';
+  rainUi.out.textContent = s ? `${s.p}%` : '—';
+  rainUi.hint.hidden = !wet;
+  if (wet) rainUi.hint.innerHTML = `<b>Peluang hujan ${s.p}% pukul ${fmtClock(state.minutes)}</b><span>Lihat rute yang terlindung</span>`;
+  const key = wx?.slots ? `${state.area.id}|${state.ymd}|${wx.loadedAt}` : '';
+  if (state.rainBars !== key) {
+    state.rainBars = key;
+    const start = dayStart(state.ymd, tz());
+    arc.setRain(key ? Array.from({ length: 18 }, (_, i) => 300 + i * 60).map((minutes) => ({ minutes, p: slotAt(wx.slots, start + minutes * 60_000)?.p ?? 0 })) : null);
+  }
+  if (state.tab !== 'rain') return;
+  rainFx.set(wet ? s : null);
+  applyAtmo();
+  if (wx?.error) {
+    rainUi.forecast.innerHTML = `<h2>Prakiraan belum bisa diambil</h2><p class="error">${escapeHtml(wx.error)}</p><div class="row"><button type="button" class="btn btn--ghost">Coba lagi</button></div>`;
+    rainUi.forecast.querySelector('button').addEventListener('click', () => { state.weather = null; loadWeather(); });
+  } else if (!wx) rainUi.forecast.innerHTML = '<div class="skeleton" style="height:260px"></div>';
+  else {
+    const focus = document.activeElement?.closest?.('#rain-forecast [data-h]')?.dataset.h;
+    const news = state.reports.filter((r) => r.kind === 'hujan' && Date.now() - Date.parse(r.createdAt) < 3_600_000).length;
+    renderForecast(rainUi.forecast, { ...wx, news }, {
+      ymd: state.ymd, minutes: state.minutes, tz: tz(), now: Date.now(),
+      onTime: (m) => { stopWalk(); setTime(m); },
+      onDay: (ymd) => { const n = nowInTz(tz()); setTime(ymd === n.ymd ? n.minutes : state.minutes, { ymd }); },
+    });
+    if (focus) rainUi.forecast.querySelector(`[data-h="${focus}"]`)?.focus();
+  }
+});
+
+const paintEdges = (rain) => map.setPaintProperty('edges', 'line-color', rain ? coverRamp() : shadeRamp());
+
+/** Masuk atau keluar mode hujan: garis jalan, legenda, langit, dan rintiknya ikut berganti. */
+function setRainMode() {
+  const on = state.tab === 'rain';
+  $('#legend-title').textContent = on ? 'Terlindung dari hujan' : 'Teduh di trotoar';
+  $('#legend-lo').textContent = on ? 'Kena hujan' : 'Terik';
+  $('#legend-hi').textContent = on ? 'Terlindung' : 'Teduh';
+  $('#legend-ramp').classList.toggle('is-hujan', on);
+  $('#app').classList.toggle('is-hujan', on);
+  if (!on) rainFx.set(null);
+  renderRain();
+  if (!state.scene) return;
+  applyAtmo();
+  fetchExposure();
+}
+
+const refugeMarker = (p) => new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: `teduhan${p.sure ? '' : ' teduhan--cek'}` }) }).setLngLat(p.at).addTo(map);
+
+async function runRainRoute() {
+  if (!state.area || !state.weather?.slots) return;
+  if (!state.from || !state.to) {
+    clearRainRoute();
+    rainUi.route.innerHTML = '<p class="isi">Isi alamat asal dan tujuan di atas untuk tahu jam berangkat yang kering, rute yang terlindung, dan tempat berteduh di jalannya.</p>';
+    return;
+  }
+  const area = state.area, stops = `${area.id}|${state.from}|${state.to}`, key = `${stops}|${state.ymd}|${state.minutes}`;
+  if (state.rainKey === key) return;
+  state.rainKey = key;
+  if (state.rainStops !== stops) rainUi.route.innerHTML = '<div class="skeleton" style="height:200px"></div>';
+  try {
+    const res = await api(`/api/areas/${area.id}/hujan/rute?${new URLSearchParams({ from: state.from.join(','), to: state.to.join(','), t: isoAt() })}`);
+    if (state.rainKey !== key) return;
+    state.rainStops = stops;
+    map.getSource('rain-route').setData({ type: 'FeatureCollection', features: lineFeatures(res.driest.segments) });
+    map.getSource('rain-fast').setData(res.same ? EMPTY : { type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: flat(res.fastest) } });
+    rainPins.forEach((m) => m.remove());
+    rainPins = res.driest.list.map(refugeMarker);
+    renderRainRoute(rainUi.route, res, {
+      tz: tz(), now: Date.now(), onTime: (m) => setTime(m),
+      onFocus: (kind) => fitRoute(flat(res[kind])),
+      onRefuge: (h) => {
+        rainPins.forEach((m, i) => m.getElement().classList.toggle('is-on', res.driest.list[i] === h));
+        map.easeTo({ center: h.at, zoom: Math.max(map.getZoom(), 17.6), duration: reduceMotion ? 0 : 700 });
+      },
+    });
+    showTabLayers();
+  } catch (err) {
+    if (state.rainKey !== key) return;
+    clearRainRoute();
+    rainUi.route.innerHTML = `<p class="error">${escapeHtml(err.message)}</p>`;
+  }
+}
+function clearRainRoute() {
+  state.rainKey = state.rainStops = null;
+  for (const id of ['rain-route', 'rain-fast']) map.getSource(id)?.setData(EMPTY);
+  rainPins.forEach((m) => m.remove());
+  rainPins = [];
+}
+function clearRain() {
+  clearRainRoute();
+  map.getSource('refuge')?.setData(EMPTY);
+  refugePins.forEach((m) => m.remove());
+  refugePins = [];
+  rainUi.route.innerHTML = rainUi.refuge.innerHTML = '';
+  $('#refuge-addr').value = '';
+}
+
+async function runRefuge(lnglat) {
+  if (state.tab !== 'rain') selectTab($('#tab-rain'));
+  const area = state.area;
+  rainUi.refuge.innerHTML = '<div class="skeleton" style="height:150px"></div>';
+  $('#refuge-addr').value = stopLabel(lnglat);
+  try {
+    const res = await api(`/api/areas/${area.id}/berteduh?at=${lnglat.join(',')}`);
+    if (area !== state.area) return;
+    refugePins.forEach((m) => m.remove());
+    const here = new maplibregl.Marker({ element: Object.assign(document.createElement('div'), { className: 'park-pin' }) }).setLngLat(lnglat).addTo(map);
+    refugePins = [here, ...res.places.map(refugeMarker)];
+    const go = (p) => {
+      map.getSource('refuge').setData({ type: 'Feature', properties: {}, geometry: { type: 'LineString', coordinates: [lnglat, ...p.coords] } });
+      refugePins.slice(1).forEach((m, i) => m.getElement().classList.toggle('is-on', res.places[i] === p));
+      fitRoute([lnglat, ...p.coords]);
+    };
+    renderRefuges(rainUi.refuge, res, { onPick: go });
+    if (res.places.length) go(res.places[0]);
+    else map.getSource('refuge').setData(EMPTY);
+    scrollPane($('.sos'));
+  } catch (err) {
+    rainUi.refuge.innerHTML = `<p class="error">${escapeHtml(err.message)}</p>`;
+  }
+}
+
+$('#refuge-gps').addEventListener('click', async ({ currentTarget: b }) => {
+  b.disabled = true;
+  let at = null;
+  try { at = await currentPosition(); } catch (err) { toast(`${err.message} Klik saja tempatmu di peta.`, { ms: 6000 }); }
+  b.disabled = false;
+  if (at) usePoint('refuge', { lnglat: at, label: 'Lokasimu' });
+  else setPicking('refuge');
+});
+rainUi.hint.addEventListener('click', () => selectTab($('#tab-rain')));
+document.querySelectorAll('[data-lapor]').forEach((b) => b.addEventListener('click', () => { setPicking('report'); reportKind = b.dataset.lapor; }));
+
+// --- kabar sebelum hujan, selama halaman terbuka
+const NOTIFY_KEY = 'teduh:kabar-hujan';
+let notified = 0;
+function maybeNotify() {
+  if (!rainUi.notify.checked || !state.weather?.slots) return;
+  const now = Date.now(), st = rainStory(state.weather.slots, now);
+  if (st?.now !== 'kering' || !st.spell || st.spell.p < 50 || st.spell.start - now > 45 * 60_000) return;
+  if (Math.abs(notified - st.spell.start) < 3_600_000) return;
+  notified = st.spell.start;
+  const kind = rainClass(st.spell.r);
+  const body = `${kind.key === 'kering' ? 'Hujan' : kind.label} diperkirakan mulai ${fmtClock(st.spell.start / 60_000 + tz() * 60)} di ${state.area.name}, peluang ${st.spell.p}%.`;
+  toast(body, { ms: 12_000 });
+  try {
+    if (Notification.permission === 'granted') new Notification('Sebentar lagi hujan', { body, icon: '/favicon.svg', tag: 'teduh-hujan' });
+  } catch { /* sebagian ponsel tidak mengizinkan notifikasi dari halaman biasa */ }
+}
+try { rainUi.notify.checked = localStorage.getItem(NOTIFY_KEY) === '1'; } catch { /* penyimpanan dimatikan */ }
+rainUi.notify.addEventListener('change', async () => {
+  const on = rainUi.notify.checked;
+  try { localStorage.setItem(NOTIFY_KEY, on ? '1' : '0'); } catch { /* penyimpanan dimatikan */ }
+  if (!on) return;
+  const ok = 'Notification' in window && (await Notification.requestPermission()) === 'granted';
+  toast(ok ? 'Siap. Kamu dikabari sebelum hujan selama halaman ini terbuka.' : 'Izin notifikasi tidak diberikan, jadi kabarnya hanya muncul di halaman ini.');
+  maybeNotify();
+});
+setInterval(() => {
+  if (state.area && Date.now() - (state.weather?.loadedAt ?? 0) > 9 * 60_000 && (!document.hidden || rainUi.notify.checked)) loadWeather({ quiet: true });
+  else maybeNotify();
+}, 60_000);
+
 // ------------------------------------------------------------------ laporan & mode klik
 
 const PICK_TEXT = {
@@ -958,31 +1171,37 @@ const PICK_TEXT = {
   lens: 'Klik titik untuk melihat langit di atasnya',
   reach: 'Klik titik asal perjalanan',
   park: 'Klik tempat yang mau kamu datangi',
+  refuge: 'Klik tempat kamu kehujanan',
   from: 'Klik titik berangkat',
   to: 'Klik tujuan',
 };
 
-let formPopup = null;
+let formPopup = null, reportKind;
 function setPicking(mode) {
   state.picking = mode;
   ui.banner.hidden = !mode || mode === 'from' || mode === 'to';
   $('#map').classList.toggle('is-picking', !!mode);
+  reportKind = undefined;
   if (mode) ui.bannerText.textContent = PICK_TEXT[mode];
   if (mode && isMobile()) ui.panel.classList.add('is-collapsed');
   renderStops();
 }
 
 function openReportForm(lngLat) {
+  const kind = reportKind;
   setPicking(null);
   formPopup?.remove();
   const close = () => formPopup?.remove();
   const form = buildReportForm({
-    kinds: state.kinds, areaId: state.area.id, lngLat,
+    kinds: state.kinds, areaId: state.area.id, lngLat, kind,
     onCancel: close,
     onDone: (report, affectsShade) => {
       close();
       state.reports.unshift(report);
       renderReports();
+      renderRain();
+      state.rainKey = null; // genangan & kanopi mengubah rute hujan
+      refreshEveryday();
       if (affectsShade) {
         refreshTrees();
         fetchExposure();
@@ -1045,6 +1264,7 @@ map.on('click', (e) => {
   if (mode === 'report') return openReportForm(e.lngLat);
   if (mode === 'lens') { setPicking(null); return runLens(p); }
   if (mode === 'reach') { setPicking(null); return runReach(p); }
+  if (mode === 'refuge') { setPicking(null); return runRefuge(p); }
   if (mode === 'park' || (!mode && state.tab === 'park')) { setPicking(null); return runPark(p); }
   if (mode === 'from' || mode === 'to') return setStop(mode, p);
   if (!state.from) return setStop('from', p);
@@ -1228,6 +1448,7 @@ const RUN_AT = {
   park: (p) => runPark(p),
   lens: (p) => { runLens(p); map.easeTo({ center: p, zoom: Math.max(map.getZoom(), 17), duration: reduceMotion ? 0 : 900 }); },
   reach: (p) => { runReach(p); map.easeTo({ center: p, duration: reduceMotion ? 0 : 900 }); },
+  refuge: (p) => runRefuge(p),
   report: (p) => openReportForm(new maplibregl.LngLat(...p)),
 };
 
@@ -1266,7 +1487,7 @@ async function usePoint(kind, { lnglat, label, missing }) {
 const boxes = {};
 for (const [kind, sel, after] of [
   ['from', '#from-value', '#pick-from'], ['to', '#to-value', '#pick-to'],
-  ['park', '#park-addr'], ['lens', '#lens-addr'], ['reach', '#reach-addr'], ['report', '#report-addr'],
+  ['park', '#park-addr'], ['lens', '#lens-addr'], ['reach', '#reach-addr'], ['report', '#report-addr'], ['refuge', '#refuge-addr'],
 ]) {
   const input = $(sel);
   boxes[kind] = new AddressBox(input, {
@@ -1371,11 +1592,14 @@ function selectTab(tab) {
     pane.hidden = !on;
     if (on) { pane.classList.remove('is-in'); void pane.offsetWidth; pane.classList.add('is-in'); }
   }
+  const wasRain = state.tab === 'rain';
   state.tab = tab.id.slice(4);
   ui.stops.hidden = ['park', 'layers', 'reports'].includes(state.tab);
   $('.panes').scrollTop = 0;
   showTabLayers();
+  if (wasRain !== (state.tab === 'rain')) setRainMode();
   refreshEveryday();
+  syncUrl();
   if (isMobile()) ui.panel.classList.remove('is-collapsed');
 }
 tabs.forEach((t, i) => {
@@ -1399,6 +1623,7 @@ const syncUrl = debounce(() => {
   if (state.from) q.set('from', state.from.map((v) => v.toFixed(5)).join(','));
   if (state.to) q.set('to', state.to.map((v) => v.toFixed(5)).join(','));
   if (state.alpha !== 3) q.set('alpha', state.alpha);
+  if (state.tab === 'rain') q.set('mode', 'hujan');
   history.replaceState(null, '', `${location.pathname}?${q}`);
 }, 300);
 
@@ -1417,7 +1642,7 @@ function readUrl() {
     minutes: t ? +t[1] * 60 + +t[2] : null,
     from: pt(q.get('from')),
     to: pt(q.get('to')),
-    mode: q.get('mode'),
+    mode: q.get('mode') === 'hujan' ? 'rain' : q.get('mode'),
     park: pt(q.get('p')),
     alpha: q.has('alpha') ? Math.max(0, Math.min(8, +q.get('alpha') || 0)) : null,
   };
@@ -1457,7 +1682,10 @@ async function loadArea(id, initial = {}) {
     state.reports = reports;
     state.scene.setCommunity(reports);
     state.route = null;
-    if (fresh) clearAnalysis();
+    if (fresh) {
+      clearAnalysis();
+      state.weather = null;
+    }
     document.title = `${meta.name}, ${meta.city} — Teduh`;
     ui.placeName.textContent = meta.name;
     ui.placeCity.textContent = meta.province ? `${meta.city}, ${meta.province}` : meta.city;
@@ -1504,7 +1732,7 @@ async function loadArea(id, initial = {}) {
     let minutes = initial.minutes ?? state.minutes;
     if (initial.first && initial.minutes == null) {
       const { sunrise, sunset } = sunTimes(state.ymd, lat, lng, meta.tzOffset);
-      const daylight = now.ymd === state.ymd && now.minutes > sunrise + 20 && now.minutes < sunset - 20;
+      const daylight = now.ymd === state.ymd && (initial.mode === 'rain' || (now.minutes > sunrise + 20 && now.minutes < sunset - 20));
       minutes = daylight ? now.minutes : 930;
       if (!daylight) setTimeout(() => toast(`Di ${meta.city} sekarang sedang gelap, jadi simulasi dimulai pukul 15.30.`), 1200);
     }
@@ -1516,6 +1744,7 @@ async function loadArea(id, initial = {}) {
     renderReports();
     renderQuality();
     setTime(minutes);
+    if (fresh) loadWeather();
     if (state.from && state.to) scheduleRoute(0);
     else showEmpty();
     if (initial.fresh) toast(`${meta.name} siap. ${fmtNum(meta.stats.buildings)} bangunan, ${fmtNum(meta.stats.streetKm, 1)} km jalan. ${initial.from || initial.to || initial.then ? '' : 'Ketik alamat atau klik dua titik untuk rute teduh.'}`, { ms: 6000 });

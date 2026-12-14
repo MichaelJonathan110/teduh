@@ -39,12 +39,24 @@ export function atmosphereAt(altitude) {
   };
 }
 
+/** Mendung: cahaya langsung meredup (bayangan ikut pudar), langit dan kabut mengelabu. */
+export function overcast(a, cloud, rate) {
+  const c = clamp01(cloud / 100) * 0.75 + clamp01(rate / 8) * 0.25, dark = a.night > 0.3 ? 0.45 : 1;
+  const grey = [142, 158, 166].map((v) => v * dark), haze = [190, 201, 203].map((v) => v * dark);
+  return {
+    ...a,
+    sky: hex(mix(rgb(a.sky), grey, c)),
+    horizon: hex(mix(rgb(a.horizon), haze, c)),
+    sun: a.sun.map((v) => v * (1 - 0.72 * c)),
+    tint: a.isNight ? a.tint : `rgba(150,172,184,${(0.34 * c).toFixed(3)})`,
+  };
+}
+
 /**
  * @param sun { altitude, azimuth } derajat (azimut kompas)
  * @param tintEl elemen yang menampung lapisan warna (opsional)
  */
-export function applyAtmosphere(map, sun, tintEl) {
-  const a = atmosphereAt(sun.altitude);
+export function applyAtmosphere(map, sun, tintEl, a = atmosphereAt(sun.altitude)) {
   // polar: 0° = tepat di atas; dibatasi agar dinding gedung tetap terbaca
   const polar = Math.max(8, Math.min(85, 90 - Math.max(sun.altitude, 4)));
   map.setLight({ anchor: 'map', position: [1.5, sun.azimuth, polar], color: a.light, intensity: a.intensity });

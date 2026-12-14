@@ -11,6 +11,8 @@ import { loadBaseStyle, addAreaLayers } from './map/style.js';
 import { applyAtmosphere } from './map/atmosphere.js';
 import { routeStrip } from './ui/route-panel.js';
 import { condense } from './ui/everyday.js';
+import { headline, dayStart } from './ui/rain-panel.js';
+import { slotAt } from '/shared/rain.js';
 
 const $ = (s) => document.querySelector(s);
 const JKT = { lat: -6.2035, lng: 106.8215, tz: 7 };
@@ -83,7 +85,7 @@ castTitle(sunPosition(localDate(today.ymd, 930, 7), JKT.lat, JKT.lng), -24);
   requestAnimationFrame(tick);
 })().catch(() => { $('#hero-caption').textContent = 'Peta tidak bisa dimuat. Pastikan server Teduh berjalan.'; });
 
-// ------------------------------------------------------------ jawaban nyata untuk empat pertanyaan
+// ------------------------------------------------------------ jawaban nyata untuk pertanyaan sehari-hari
 
 const answer = (id, html) => ($(`#${id} .use__answer`).innerHTML = html);
 
@@ -124,6 +126,14 @@ async function answers(areas) {
     const g = r.meanAfter - r.meanBefore, e = r.meanEven - r.meanBefore;
     return `<p>Dari ${fmtNum(r.candidates)} calon lubang di sepanjang rute, enam yang terbaik menambah <em>${fmtNum(g, 1)} poin</em> keteduhan sepanjang hari. Ditanam berjarak rata hanya ${fmtNum(e, 1)} poin.</p>
       <div class="grow" role="img" aria-label="Keteduhan per jam sebelum dan sesudah ditanami">${r.hours.map((h) => `<span><i class="add" style="height:${Math.max(0, h.after - h.before) * 0.85}%"></i><i style="height:${h.before * 0.85}%"></i>${String(h.h).padStart(2, '0')}</span>`).join('')}</div>${link({ from, to, mode: 'plant' }, 'Tanam di rutemu sendiri')}`;
+  });
+  await attempt('use-hujan', async () => {
+    const { slots } = await api(`${base}/cuaca`);
+    const now = Date.now(), start = dayStart(today.ymd, 7), head = headline(slots, { ymd: today.ymd, now, tz: 7 });
+    const hours = Array.from({ length: 18 }, (_, i) => i + 6).map((h) => ({ h, p: slotAt(slots, start + h * 3_600_000)?.p ?? 0 }));
+    const href = `/peta?${new URLSearchParams({ area: area.id, from, to, mode: 'hujan' })}`;
+    return `<p><em>${head.title}.</em> ${head.sub}</p>
+      <div class="grow grow--hujan" role="img" aria-label="Peluang hujan per jam hari ini di Malioboro, tertinggi ${Math.max(...hours.map((o) => o.p))}%">${hours.map((o) => `<span><i${o.p < 30 ? ' class="dry"' : ''} style="height:${Math.max(2, o.p * 0.85)}%"></i>${String(o.h).padStart(2, '0')}</span>`).join('')}</div><a href="${href}">Cari rute yang terlindung dari hujan</a>`;
   });
 }
 

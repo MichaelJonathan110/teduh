@@ -38,6 +38,7 @@
       <li><a href="#trotoar">Overlay trotoar</a></li>
       <li><a href="#rute">Analisis jaringan</a></li>
       <li><a href="#alat">Empat alat baru</a></li>
+      <li><a href="#hujan">Hujan</a></li>
       <li><a href="#kota3d">Kota 3D</a></li>
       <li><a href="#warga">Data warga</a></li>
       <li><a href="#batas">Keterbatasan</a></li>
@@ -123,6 +124,13 @@
     <p><strong>Titik temu.</strong> Dijkstra dijalankan dari A dan dari B. Di antara simpul yang masuk akal untuk keduanya, dipilih yang meminimalkan terik orang yang <em>paling</em> kepanasan (kriteria minimaks), bukan total atau jarak tengahnya.</p>
     <p><strong>Tanam pohon.</strong> Calon lubang dicuplik di kedua tepi rute, lalu dibuang bila menabrak bangunan, badan jalan, atau pohon lama. Pohon dipilih satu per satu: selalu yang menambah meter teduh terbanyak, dibobot intensitas terik tiap jam. Ini pendekatan <em>greedy</em> untuk masalah cakupan maksimum, dan hasilnya dibandingkan dengan jumlah pohon yang sama berjarak rata.</p>
 
+    <h2 id="hujan">Hujan</h2>
+    <p><strong>Kapan hujan.</strong> Peluang, curah, angin, dan kode cuaca diambil dari <a href="https://open-meteo.com/">Open-Meteo</a> untuk 7 hari, lalu disusun menjadi slot 15 menit. Sebuah slot disebut "bisa hujan" bila peluangnya minimal 30% atau curahnya minimal 0,1 mm/jam, dan "hujan" bila peluangnya minimal 60%, atau minimal 40% dengan curah minimal 0,5 mm/jam. Peringatan dini <a href="https://www.bmkg.go.id/">BMKG</a> dibaca dari umpan resminya dan hanya ditampilkan bila poligon peringatannya memuat kawasan yang sedang dibuka.</p>
+    <p><strong>Di mana terlindung.</strong> Hujan yang tertiup angin jatuh miring. Kemiringannya dihitung dari perbandingan angin di antara gedung (dianggap separuh angin di tempat terbuka) dengan kecepatan jatuh tetes, yang bergantung pada derasnya hujan. Arah itu lalu dipakai seperti sinar matahari dalam mesin bayangan yang sama: trotoar di balik gedung mendapat nilai 0,75, kanopi dan jalur beratap 1, dan pohon 0,5 saat hujan ringan sampai 0,1 saat lebat, karena tajuk cepat jenuh lalu menetes.</p>
+    <p><strong>Rute dan jam berangkat.</strong> Dijkstra meminimalkan jarak yang diberi denda untuk bagian tanpa pelindung dan titik yang dilaporkan sering tergenang. Keberangkatan dibandingkan tiap 15 menit sampai pukul 23.00, dengan cuaca dibaca sepanjang perjalanan, bukan hanya saat berangkat.</p>
+    <p><strong>Seberapa basah.</strong> Air yang mengenai badan adalah yang jatuh di kepala dan bahu ditambah yang tertabrak badan saat berjalan. Payung dianggap menyisakan 30% dan jas hujan 8%. Angka mililiternya perkiraan kasar, gunanya untuk membandingkan pilihan.</p>
+    <p><strong>Batasnya.</strong> Prakiraan ini keluaran model cuaca, bukan radar. Hujan tropis bisa turun di satu kelurahan dan tidak di sebelahnya, dan nilai per 15 menit di Indonesia adalah hasil interpolasi dari data yang lebih jarang. Emperan toko dan atap halte sering tidak tercatat di OpenStreetMap, jadi tempat bertanda putih di peta perlu dicek sendiri. Yang dikirim ke layanan cuaca hanya titik tengah kawasan yang dibulatkan sekitar 5 km, bukan lokasimu.</p>
+
     <h2 id="kota3d">Kota 3D</h2>
     <p>Gedung digambar dengan WebGL2 di atas peta: fasad, atap, dan jendela dibuat dari jenis bangunannya. Warna berasal dari tiga sumber, dan di kawasan yang sedang dibuka, kotak info saat kursor di atas gedung menyebutkan yang mana:</p>
     <ul>
@@ -134,7 +142,7 @@
     <p>Puncak setiap gedung sama dengan tinggi yang dipakai menghitung bayangan. Bentuk atap, jendela, dan menara kecil hanya untuk tampilan.</p>
 
     <h2 id="warga">Data warga</h2>
-    <p>Data terbuka tidak pernah lengkap. Pengguna bisa menandai enam jenis temuan: pohon rindang, kanopi, air minum, tempat duduk teduh, titik terik, dan trotoar rusak. Laporan <strong>pohon</strong> dan <strong>kanopi</strong> langsung dimasukkan ke model bayangan, sehingga cache analisis kawasan dibatalkan dan rute dihitung ulang. Laporan disimpan di SQLite. Alamat IP tidak pernah disimpan mentah: yang disimpan hanya hash bergaram untuk membatasi spam (20 laporan per jam).</p>
+    <p>Data terbuka tidak pernah lengkap. Pengguna bisa menandai delapan jenis temuan: pohon rindang, kanopi, air minum, tempat duduk teduh, titik terik, trotoar rusak, tempat yang sering tergenang, dan hujan yang sedang turun. Kabar hujan hilang sendiri setelah satu jam. Laporan <strong>pohon</strong> dan <strong>kanopi</strong> langsung dimasukkan ke model bayangan, sehingga cache analisis kawasan dibatalkan dan rute dihitung ulang. Laporan disimpan di SQLite. Alamat IP tidak pernah disimpan mentah: yang disimpan hanya hash bergaram untuk membatasi spam (20 laporan per jam).</p>
 
     <h2 id="batas">Keterbatasan</h2>
     <ul class="limits">
@@ -157,20 +165,24 @@
     <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/parkir?at=lng,lat&amp;t=&amp;minutes=120</code><p>Titik parkir tepi jalan paling teduh selama 30 sampai 600 menit, lengkap dengan garis waktu teriknya.</p></div>
     <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/temu?from=lng,lat&amp;to=lng,lat&amp;t=</code><p>Titik temu paling adil untuk dua orang, dan pembandingnya di tengah jarak.</p></div>
     <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/tanam?from=&amp;to=&amp;t=&amp;n=6&amp;size=sedang</code><p>Lokasi terbaik untuk 1 sampai 20 pohon di sepanjang rute, dengan keteduhan per jam sebelum dan sesudah.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/cuaca</code><p>Prakiraan hujan 7 hari per 15 menit dan peringatan dini BMKG yang berlaku di kawasan.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/hujan?t=</code><p>Persentase terlindung dari hujan tiap ruas jalan menurut angin pada waktu t.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/hujan/rute?from=lng,lat&amp;to=lng,lat&amp;t=</code><p>Rute paling terlindung dan tercepat, tempat berteduh di jalannya, dan risiko tiap jam berangkat.</p></div>
+    <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/berteduh?at=lng,lat</code><p>Tempat berteduh terdekat lewat jalan, lengkap dengan jalurnya.</p></div>
     <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/reach?from=lng,lat&amp;minutes=10&amp;t=</code><p>Jangkauan teduh: ruas yang terjangkau dalam N menit, jarak tempuh dan meter terik kumulatif per ruas.</p></div>
     <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/skyview?at=lng,lat&amp;t=</code><p>Lensa Langit: elevasi cakrawala per 2° (gedung &amp; pohon), Sky View Factor, isovist, dan garis waktu matahari terlihat/terhalang.</p></div>
     <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/annual?from=&amp;to=&amp;t=&amp;alpha=</code><p>Kalender teduh: % teduh rute untuk tanggal 15 tiap bulan × jam 06–18.</p></div>
     <div class="endpoint"><span class="m post">POST</span><code>/api/explore</code><p><code>{ lng, lat }</code> di Indonesia → id sel ±1,3 km. Tambahkan <code>to: [lng, lat]</code> untuk area yang memuat dua titik (maksimal 3 km). Status <code>202</code> berarti sedang diunduh &amp; diolah; pantau dengan <code>GET /api/explore/:id</code>.</p></div>
     <div class="endpoint"><span class="m">GET</span><code>/api/geocode?q=&amp;near=lng,lat</code><p>Cari alamat atau nama tempat di Indonesia (Photon, cadangan Nominatim, di-cache). <code>near</code> mendahulukan hasil di sekitarnya; <code>missing</code> berarti nomor rumahnya belum tercatat di OSM.</p></div>
     <div class="endpoint"><span class="m">GET</span><code>/api/areas/:id/reports</code><p>Laporan warga di kawasan.</p></div>
-    <div class="endpoint"><span class="m post">POST</span><code>/api/areas/:id/reports</code><p><code>{ kind, lng, lat, size?, note? }</code>, dengan kind salah satu dari pohon, kanopi, air, duduk, panas, rusak.</p></div>
+    <div class="endpoint"><span class="m post">POST</span><code>/api/areas/:id/reports</code><p><code>{ kind, lng, lat, size?, note? }</code>, dengan kind salah satu dari pohon, kanopi, air, duduk, panas, rusak, genangan, hujan.</p></div>
     <div class="endpoint"><span class="m post">POST</span><code>/api/reports/:id/confirm</code><p>Konfirmasi laporan orang lain (sekali per pengguna).</p></div>
   </article>
 </div>
 
 <footer class="site-footer">
   <div><a class="brand" href="/"><span class="brand__name">teduh</span></a><p>Proyek akhir mata kuliah Sistem Informasi Geografis.</p></div>
-  <div><h4>Data</h4><ul><li>© <a href="https://www.openstreetmap.org/copyright">kontributor OpenStreetMap</a> (ODbL)</li><li>Peta dasar © OpenFreeMap, OpenMapTiles</li></ul></div>
+  <div><h4>Data</h4><ul><li>© <a href="https://www.openstreetmap.org/copyright">kontributor OpenStreetMap</a> (ODbL)</li><li>Peta dasar © OpenFreeMap, OpenMapTiles</li><li>Cuaca: <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0), BMKG</li></ul></div>
   <div><h4>Halaman</h4><ul><li><a href="/">Beranda</a></li><li><a href="/peta">Peta interaktif</a></li></ul></div>
 </footer>
 </body>

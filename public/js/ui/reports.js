@@ -10,6 +10,8 @@ export const REPORT_COLORS = {
   duduk: '#9a6a35',
   panas: '#f4511e',
   rusak: '#8a4f9e',
+  genangan: '#1f5f9e',
+  hujan: '#5b9fd4',
 };
 
 const CONFIRMED_KEY = 'teduh:confirmed';
@@ -20,13 +22,13 @@ export function reportTitle(r, kinds) {
 }
 
 /** Bangun elemen formulir; resolve dengan laporan baru, atau null bila dibatalkan. */
-export function buildReportForm({ kinds, areaId, lngLat, onDone, onCancel }) {
+export function buildReportForm({ kinds, areaId, lngLat, kind = 'pohon', onDone, onCancel }) {
   const tpl = document.getElementById('report-form-tpl');
   const form = tpl.content.firstElementChild.cloneNode(true);
   const kindsBox = form.querySelector('.kinds');
-  Object.entries(kinds).forEach(([k, label], i) => {
+  Object.entries(kinds).forEach(([k, label]) => {
     const l = document.createElement('label');
-    l.innerHTML = `<input type="radio" name="kind" value="${k}" ${i === 0 ? 'checked' : ''}><i style="background:${REPORT_COLORS[k]}"></i>${escapeHtml(label)}`;
+    l.innerHTML = `<input type="radio" name="kind" value="${k}" ${k === kind ? 'checked' : ''}><i style="background:${REPORT_COLORS[k]}"></i>${escapeHtml(label)}`;
     kindsBox.append(l);
   });
   const sizes = form.querySelector('.sizes');

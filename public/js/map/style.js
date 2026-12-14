@@ -83,6 +83,9 @@ export const shadeRamp = () => [
   ...RAMP.flat(),
 ];
 
+/** Kena hujan (biru) ke terlindung (kuning). */
+export const coverRamp = () => ['interpolate', ['linear'], ['get', 's'], -1, '#a9b2ad', 0, '#1f6fb2', 25, '#7fb0d6', 50, '#d5dcd6', 75, '#ffd35c', 100, '#f2a900'];
+
 export const BUILDING_QUALITY = { t: '#166e62', l: '#68aa8c', n: '#f6b83c', e: '#bec4be' };
 export const QUALITY_LABEL = { t: 'Tinggi dari tag', l: 'Dari jumlah lantai', n: 'Imputasi tetangga', e: 'Estimasi tipologi' };
 

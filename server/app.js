@@ -10,7 +10,10 @@ import { sideGuide, parking, plantTrees, meetingPoint, streetNear } from './doma
 import { sunTimes, zeroShadowDays } from '../shared/solar.js';
 import { horizonAt, sunTimeline } from '../shared/horizon.js';
 import { inIndonesia, isCellId, cellFromId } from '../shared/region.js';
-import { REPORT_KINDS, SHADE_KINDS } from './db.js';
+import { coverAt, rainRoute, nearestRefuge } from './domain/rain.js';
+import { createWeather } from './lib/weather.js';
+import { slotAt } from '../shared/rain.js';
+import { REPORT_KINDS, SHADE_KINDS, fresh } from './db.js';
 import { TREE_SIZES } from './domain/area.js';
 import { LRU } from './lib/lru.js';
 
@@ -80,7 +83,7 @@ function readCalibration() {
 
 // ----------------------------------------------------------------- aplikasi
 
-export function createApp({ registry, db, geocoder, logger = console }) {
+export function createApp({ registry, db, geocoder, weather = createWeather(), logger = console }) {
   const router = new Router();
   const calibration = readCalibration();
   let notFoundPage = 'Not found';
@@ -338,11 +341,63 @@ export function createApp({ registry, db, geocoder, logger = console }) {
     sendJson(req, res, 200, { sun: sunJson(r.sun), same: r.same, best: side(r.best), middle: side(r.middle) });
   });
 
+  // ------------------------------------------------------------- hujan
+
+  const forecastFor = async (area) => {
+    try {
+      return await weather.forecast(area.meta.center);
+    } catch {
+      throw new HttpError(503, 'Prakiraan cuaca sedang tidak bisa diambil. Coba lagi beberapa menit lagi.');
+    }
+  };
+  const weatherAt = (fc, date) => {
+    const s = slotAt(fc.slots, date.valueOf());
+    if (!s) throw new HttpError(422, 'Prakiraan hujan hanya tersedia sampai 7 hari ke depan');
+    return s;
+  };
+
+  router.get('/api/areas/:id/cuaca', async (req, res, { id }) => {
+    const area = await areaOr404(id);
+    const [fc, alerts] = await Promise.all([forecastFor(area), weather.alerts(area.meta.center)]);
+    // di hosting awan, CDN menyimpan jawaban ini supaya sumber cuaca gratisnya tidak terbebani
+    sendJson(req, res, 200, { updatedAt: fc.updatedAt, stale: fc.stale, slots: fc.slots, alerts }, { 'Cache-Control': 'public, max-age=60, s-maxage=240' });
+  });
+
+  router.get('/api/areas/:id/hujan', async (req, res, { id }, q) => {
+    const area = await areaOr404(id);
+    const s = weatherAt(await forecastFor(area), parseTime(q.get('t')));
+    const { cover, pct } = coverAt(area, s);
+    sendJson(req, res, 200, { weather: s, networkCoverPct: round(pct), cover: Array.from(cover, (v) => Math.round(v * 100)) });
+  });
+
+  router.get('/api/areas/:id/hujan/rute', async (req, res, { id }, q) => {
+    const area = await areaOr404(id);
+    const { a, b } = routeNodes(area, q);
+    const date = parseTime(q.get('t'));
+    const [fc, reports] = await Promise.all([forecastFor(area), db.listReports(id)]);
+    const s = weatherAt(fc, date);
+    // jam berangkat dibandingkan sampai pukul 23.00 waktu setempat
+    const tz = area.meta.tzOffset * 3_600_000, until = Math.floor((date.valueOf() + tz) / 86_400_000) * 86_400_000 + 23 * 3_600_000 - tz;
+    const r = rainRoute(area, a.node, b.node, s, fc.slots, reports, { at: date.valueOf(), until });
+    if (!r) throw new HttpError(422, 'Rute tidak ditemukan');
+    const { path, cover, ...out } = r;
+    sendJson(req, res, 200, { t: date.toISOString(), weather: s, ...out });
+  });
+
+  router.get('/api/areas/:id/berteduh', async (req, res, { id }, q) => {
+    const area = await areaOr404(id);
+    const at = parseLngLat(q.get('at'), 'at');
+    if (!area.contains(at)) throw new HttpError(422, 'Titik berada di luar area kajian');
+    const n = area.nearestNode(at);
+    if (!n) throw new HttpError(422, 'Tidak ada jalan yang cukup dekat');
+    sendJson(req, res, 200, { at, places: nearestRefuge(area, n.node, await db.listReports(id)) });
+  });
+
   // ------------------------------------------------------------- laporan warga
 
   router.get('/api/areas/:id/reports', async (req, res, { id }) => {
     await areaOr404(id);
-    sendJson(req, res, 200, { reports: await db.listReports(id) });
+    sendJson(req, res, 200, { reports: (await db.listReports(id)).filter(fresh) });
   });
 
   router.post('/api/areas/:id/reports', async (req, res, { id }) => {

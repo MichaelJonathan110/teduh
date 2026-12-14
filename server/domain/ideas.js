@@ -29,7 +29,7 @@ const sunOf = (area, date) => sunPosition(date, area.meta.center[1], area.meta.c
 const indexOf = (scene, sun) => new ShadeIndex(sun.altitude <= MIN_SUN_ALT ? null : castShadows(scene, sun));
 
 /** Dijkstra ke semua simpul. @returns { cost, meters, via } */
-function spread(area, from, costOf, maxMeters = Infinity) {
+export function spread(area, from, costOf, maxMeters = Infinity) {
   const n = area.nodeXY.length;
   const cost = new Float64Array(n).fill(Infinity), meters = new Float64Array(n).fill(Infinity);
   const via = new Int32Array(n).fill(-1);
@@ -50,7 +50,7 @@ function spread(area, from, costOf, maxMeters = Infinity) {
   return { cost, meters, via };
 }
 
-function pathTo(area, via, from, to) {
+export function pathTo(area, via, from, to) {
   const path = [];
   for (let v = to; v !== from; ) {
     const ei = via[v];
